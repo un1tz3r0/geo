@@ -1,0 +1,97 @@
+# DESIGN — @geo/paths
+
+The living design record: data model, numeric policy, and the architectural decisions
+behind the library. See `prompts/js-path-kernel.md` for the full brief and
+`prompts/HANDOFF.md` for the locked decisions this implements.
+
+## Purpose & dual role
+
+This is a zero-dependency JavaScript (ES6) 2D path-geometry library. It is both a usable
+toolkit and the **reference implementation** for a larger multi-language effort: its
+algorithms will later be re-expressed in a DSL and transpiled to C++, Python, Rust, etc.
+Every design choice serves that dual role — the code must be correct *and* translatable.
+
+## Architecture: three layers
+
+```
+src/core/   — the kernel: pure math on primitives. No I/O, no strings, no rendering.
+src/io/     — parsing/serialization (strings ↔ values): SVG now, spiro later.
+src/raster/ — values → pixel coverage (later phases).
+```
+
+**Rule (enforced by a smoke test):** the kernel imports nothing from `io/` or `raster/`.
+`src/index.js` is the one place that composes the layers for consumers.
+
+## Numeric model
+
+- All arithmetic is IEEE-754 **f64** (JS `number`), treated as the library's single
+  numeric type. Nothing relies on integer semantics.
+- **One tolerance policy**, in `src/core/tolerance.js`. Every "equal / collinear /
+  degenerate / coincident" decision routes through its helpers — no scattered magic
+  epsilons. Primary `EPS = 1e-9`, with named derivatives `EPS_COINCIDENT`, `EPS_PARAM`,
+  `EPS_ANGLE`, and `FLATNESS` (default subdivision tolerance).
+- `eq(a,b)` combines absolute and relative comparison (absolute term for values near
+  zero, relative term for large magnitudes) and treats non-finite values (`±Infinity`,
+  `NaN`) as equal only when exactly identical.
+
+## Value types (immutable by convention)
+
+All value types are plain data objects, treated as **immutable**: operations take values
+and return new values, never mutating inputs. Immutability is a documented contract, not
+enforced with `Object.freeze` (freezing costs performance in hot paths and does not
+translate to the other target languages). This pins down the value-vs-reference-semantics
+divergence between targets as "always a copy".
+
+- **`Vec2`** — `{ x, y }`. Also used for points. Algebra lives in free functions
+  (`add`, `sub`, `dot`, `cross`, `normalize`, `perp`, `lerp`, `rotate`, …).
+- **Segment** — tagged by a `type` discriminant; **true types are preserved** (arcs are
+  never pre-flattened to cubics), because exact true-curve boolean ops, offset fidelity,
+  and the concentric-arc nearest-path case depend on real geometry:
+  - `line`  `{ type:'line',  p0, p1 }`
+  - `quad`  `{ type:'quad',  p0, p1, p2 }`
+  - `cubic` `{ type:'cubic', p0, p1, p2, p3 }`
+  - `arc`   `{ type:'arc',   p0, p1, rx, ry, xAxisRotation, largeArc, sweep }`
+    (SVG endpoint parameterization; center form derived on demand in Phase 2)
+- **Subpath** — `{ segments[], closed }`.
+- **Path** — `{ subpaths[], fillRule }` where `fillRule ∈ {'nonzero','evenodd'}`.
+  The fill rule is carried on the Path (SVG semantics); ops read it by default with a
+  per-call override.
+
+## Construction
+
+Functional constructors only — `vec2`, `line`, `quad`, `cubic`, `arc`, `subpath`, `path`.
+There is deliberately **no mutable builder**: fewer concepts and a cleaner port.
+
+## Dispatch style
+
+Generic kernel functions `switch` on `seg.type` and delegate to per-type modules
+(`line.js`, `quad.js`, `cubic.js`, `arc.js`). A `switch` on a discriminant maps directly
+to `match`/`switch` in the target languages, unlike JS prototype methods.
+
+## Conventions
+
+- **Normal orientation:** the normal is the left perpendicular of the tangent
+  (`perp` = rotate +90° CCW). Documented so downstream offset/stroke sign is unambiguous.
+- **Curve parameter** `t ∈ [0, 1]` per segment.
+- **SVG round-trip** is defined as *geometric stability* (`parse → serialize → parse`
+  yields a segment-equal Path within `EPS`), not byte-identity — formatting and command
+  shorthand legitimately vary.
+
+## Testing
+
+- Runner: Node's built-in `node:test` + `node:assert/strict` (`npm test` → `node --test`).
+  No toolchain, consistent with zero runtime deps.
+- **Language-neutral JSON golden corpus** under `tests/corpus/` (`{id, op, input, args,
+  expected, tol}`), executed by `tests/corpus-runner.js`. This corpus is the future
+  cross-language conformance suite — it must outlive the JS implementation.
+- Roughly 1/5–1/3 of effort goes to tests (per the project workflow); smoke test minimum.
+
+## Status
+
+- **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
+  constructors, public surface + layering smoke test.
+- **Phase 1 (done):** SVG parse/serialize (`src/io/svg.js`).
+- **Phase 2 (done):** the per-segment geometry kernel — eval/derivative/tangent/normal,
+  exact bbox, split, arc length, adaptive flatten, nearest-point, and transversal
+  intersect. 79 tests passing.
+- **Phase 3 (next):** rasterizer (supersample first, then exact analytic + hybrid AA).

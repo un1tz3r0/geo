@@ -1,0 +1,64 @@
+// Golden-corpus runner.
+//
+// Loads every tests/corpus/*.json file and executes each case: `op` selects an operation,
+// `input` (+ optional `args`) feeds it, and the result is compared to `expected` (numbers
+// within `tol`, everything else exactly). This corpus is language-neutral by design — the
+// same JSON files are intended to drive the future C++/Python/Rust ports, so keep the op
+// contract simple and the data plain.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+import { parsePath, serializePath } from '../src/io/svg.js';
+import { arcLength, boundingBox } from '../src/core/segment.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const corpusDir = join(here, 'corpus');
+
+// The first segment of the first subpath of a parsed `d` string.
+const firstSeg = (d) => parsePath(d).subpaths[0].segments[0];
+
+// Registry of corpus operations. Each takes (input, args) and returns a comparable value.
+const OPS = {
+  'svg.canonical': (input) => serializePath(parsePath(input)),
+  'kernel.arcLength': (input) => arcLength(firstSeg(input)),
+  'kernel.boundingBox': (input) => boundingBox(firstSeg(input)),
+};
+
+// Deep comparison: numbers within tol, strings/booleans/null exact, arrays/objects recurse.
+function approxEqual(actual, expected, tol) {
+  if (typeof expected === 'number') {
+    return typeof actual === 'number' && Math.abs(actual - expected) <= tol;
+  }
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+    return expected.every((e, i) => approxEqual(actual[i], e, tol));
+  }
+  if (expected && typeof expected === 'object') {
+    if (!actual || typeof actual !== 'object') return false;
+    const ek = Object.keys(expected);
+    return ek.every((k) => approxEqual(actual[k], expected[k], tol));
+  }
+  return actual === expected;
+}
+
+const files = readdirSync(corpusDir).filter((f) => f.endsWith('.json'));
+
+for (const file of files) {
+  const cases = JSON.parse(readFileSync(join(corpusDir, file), 'utf8'));
+  for (const c of cases) {
+    test(`corpus ${file}: ${c.id}`, () => {
+      const op = OPS[c.op];
+      assert.ok(op, `unknown corpus op '${c.op}'`);
+      const result = op(c.input, c.args);
+      const tol = c.tol ?? 1e-9;
+      assert.ok(
+        approxEqual(result, c.expected, tol),
+        `${c.id}: got ${JSON.stringify(result)}, expected ${JSON.stringify(c.expected)}`,
+      );
+    });
+  }
+}

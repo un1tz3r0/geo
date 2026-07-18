@@ -1,0 +1,59 @@
+// Smoke tests: the package's public surface loads and exposes what consumers expect,
+// and the layering rule (kernel imports nothing from io/ or raster/) holds.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import * as api from '../src/index.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const coreDir = join(here, '..', 'src', 'core');
+
+test('public API exposes the Phase 0 surface', () => {
+  for (const name of [
+    'vec2', // constructor
+    'Vec2', // algebra namespace
+    'line',
+    'quad',
+    'cubic',
+    'arc',
+    'subpath',
+    'path',
+    'eq',
+    'isZero',
+    'quadraticRoots',
+    'cubicRoots',
+    'NONZERO',
+    'EVENODD',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  assert.equal(typeof api.line, 'function');
+  assert.equal(typeof api.vec2, 'function');
+  assert.equal(typeof api.Vec2.add, 'function');
+});
+
+test('a path can be constructed end-to-end through the public API', () => {
+  const { vec2, line, subpath, path } = api;
+  const p = path([
+    subpath([line(vec2(0, 0), vec2(1, 0)), line(vec2(1, 0), vec2(1, 1))], {
+      closed: true,
+    }),
+  ]);
+  assert.equal(p.subpaths.length, 1);
+  assert.equal(p.subpaths[0].segments.length, 2);
+  assert.equal(p.fillRule, 'nonzero');
+});
+
+test('kernel (src/core) imports nothing from io/ or raster/', () => {
+  const badImport = /from\s+['"][^'"]*\/(io|raster)\//;
+  for (const f of readdirSync(coreDir)) {
+    if (!f.endsWith('.js')) continue;
+    const full = join(coreDir, f);
+    if (!statSync(full).isFile()) continue;
+    const src = readFileSync(full, 'utf8');
+    assert.ok(!badImport.test(src), `${f} must not import from io/ or raster/`);
+  }
+});

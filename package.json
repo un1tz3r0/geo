@@ -1,0 +1,27 @@
+{
+  "name": "@geo/paths",
+  "version": "0.0.0",
+  "description": "Zero-dependency 2D path geometry library (reference implementation).",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "geometry",
+    "path",
+    "svg",
+    "bezier",
+    "2d"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

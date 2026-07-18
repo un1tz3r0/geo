@@ -1,0 +1,50 @@
+[
+  {
+    "id": "svg-line-square",
+    "op": "svg.canonical",
+    "input": "M0 0 L10 0 L10 10 Z",
+    "expected": "M 0 0 L 10 0 L 10 10 Z"
+  },
+  {
+    "id": "svg-relative-square",
+    "op": "svg.canonical",
+    "input": "m0 0 l10 0 l0 10 z",
+    "expected": "M 0 0 L 10 0 L 10 10 Z"
+  },
+  {
+    "id": "svg-hv-lines",
+    "op": "svg.canonical",
+    "input": "M0 0 H10 V10",
+    "expected": "M 0 0 L 10 0 L 10 10"
+  },
+  {
+    "id": "svg-implicit-lineto",
+    "op": "svg.canonical",
+    "input": "M0 0 10 0 10 10",
+    "expected": "M 0 0 L 10 0 L 10 10"
+  },
+  {
+    "id": "svg-cubic",
+    "op": "svg.canonical",
+    "input": "M0 0 C0 5 5 10 10 10",
+    "expected": "M 0 0 C 0 5 5 10 10 10"
+  },
+  {
+    "id": "svg-smooth-quad-reflection",
+    "op": "svg.canonical",
+    "input": "M0 0 Q0 10 10 10 T20 10",
+    "expected": "M 0 0 Q 0 10 10 10 Q 20 10 20 10"
+  },
+  {
+    "id": "svg-arc-packed-flags",
+    "op": "svg.canonical",
+    "input": "M0 0 A5 5 0 0110 0",
+    "expected": "M 0 0 A 5 5 0 0 1 10 0"
+  },
+  {
+    "id": "svg-scientific-and-packed-negative",
+    "op": "svg.canonical",
+    "input": "M0 0 L1e1 0 L10-10",
+    "expected": "M 0 0 L 10 0 L 10 -10"
+  }
+]
