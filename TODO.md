@@ -94,8 +94,34 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
   - [x] D4: acceptance (`simplify(stroke(...))` raster-area + connector removal on
         Phase 6 elbow/square) + index export/smoke + corpus + docs
 
+## Phase 8 — F9 spiro ↔ SVG (moved ahead of F7/F8 per user, 2026-07-20)
+Reference: libspiro `spiro.c` (GPLv3 — algorithm reference only, clean implementation;
+math from Levien's thesis). Behavior should match FontForge; round-trips are
+tolerance-based, never exact — tests assert shape deviation within chosen tolerances.
+- [x] E1: src/spiro/solve.js part 1 — `integrateSpiro` (Gauss–Legendre over the
+      polynomial spiral, subdivision scaled by bend), `computeEnds` (endpoint
+      th/k/k′/k″ vs chord + arclength rescale), `setupPath` (bbox normalization,
+      chords/bends, anchor+handle phantom segment) + unit tests (line/arc limits,
+      symmetry identities)
+- [x] E2: solve — per-knot constraint rows (crossing θ/k/k′/k″ by type: o=G4 4,
+      c=G2 2, [/]=1-sided, v/{/} free; jj/j walk incl. cyclic wrap + start offsets),
+      numeric pderivs, dense Newton solve (mod-nmat indexing replaces banded+cyclic
+      triplication), ks wrap, ≤60 iters to norm < 1e-12 + convergence tests
+- [x] E3: bézier emission (bend ≤ 1e-8 → line; bend < 1 rad or depth > 5 → one cubic
+      via th_even/th_odd ⅓-handles; else curvature-poly halving) + `spiroToPath`
+      API (contour = {points:[{x,y,type}],closed}, long + FF letter type names,
+      validation) + behavior tests: 'v' square exact, 4-'o' near-circle (radial +
+      area tolerance), tangent/curvature continuity at o/c knots, [/] straight
+      stretch, a/h fixed tangent, open {…}, degenerate/error inputs
+- [x] E4: src/spiro/fit.js `pathToSpiro` — node classification (corner 'v' via
+      tangent break, smooth 'o', line runs bracketed [/] or 'v'), deviation-driven
+      knot insertion loop (split worst spans, re-solve, cap rounds) + round-trip
+      tests within tolerance both directions (polygon exact, circle, cubic blob,
+      open polyline)
+- [x] E5: index exports + spiro layering smoke test + corpus spiro cases
+      (tolerance-based region/deviation observables) + DESIGN/REFERENCE/CHANGELOG
+
 ---
-_Phases 0–7 complete (F6 booleans incl. `simplify` self-union) — 284 tests passing
-(`npm test`). Next: F7 nearest path-to-path, then F8 fill-between, F9 spiro (brief §10).
-Before F7: interactive/graphical example apps (separate sessions, 2026-07-20) to exercise
-the API surface and shake out real-world-usage bugs._
+_Phases 0–8 complete (F0–F6 + F9 spiro) — 318 tests passing (`npm test`).
+Next: interactive/graphical example apps (separate sessions) to exercise the API
+surface, then F7 nearest path-to-path, F8 fill-between (brief §10)._

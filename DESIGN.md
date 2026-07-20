@@ -251,6 +251,46 @@ cheap per-loop `normalize` path. Known limits: degenerate retracing cubics
 (collinear back-and-forth within one segment) are not detected, and side sampling
 inherits the engine-wide near-tangency margin assumptions.
 
+## Spiro splines (Phase 8, F9)
+
+Spiro (Raph Levien) represents a curve as knots joined by third-order polynomial
+spirals — curvature k(s) = ks₀ + ks₁s + ks₂s²/2 + ks₃s³/6 over normalized
+arclength. `src/spiro/` implements both directions. libspiro (GPLv3, the engine
+behind FontForge) served as the **algorithm reference only** — this is an
+independent implementation of the math from Levien's "From Spiral to Spline",
+restructured for this library: Gauss–Legendre integration replaces the
+machine-generated series; a dense cyclic Newton solve (mod-nmat row indexing)
+replaces banded LU with cyclic triplication. The per-knot constraint bookkeeping
+is kept semantically identical so knot behavior matches FontForge.
+
+- **Knot types** (long names; FF letter codes also accepted): `corner` 'v' (no
+  continuity), `g4` 'o' (θ, k, k′, k″ continuous — 4 crossing constraint rows),
+  `g2` 'c' (θ, k — 2 rows), `left` '[' / `right` ']' (bracket an exactly straight
+  stretch; θ and k cross into it, so curves enter lines at zero curvature),
+  `anchor` 'a' + `handle` 'h' (the a→h chord is a phantom zero-parameter segment
+  fixing the tangent direction at the anchor). Open contours get free ends
+  (internally '{'/'}'); a trailing anchor+handle fixes the end tangent instead.
+  Closed contours are auto-rotated to a start the solver accepts.
+- **Solve:** unknowns are each segment's active ks (Σjinc of them); constraints
+  are the per-knot continuity rows plus one-sided k′ = k″ = 0 pinning at loose
+  ends of 4-parameter segments. Newton-iterate (numeric partials, ≤ 60 rounds)
+  to update-norm < 1e-12; coordinates are pre-normalized to a ~±250 range for
+  conditioning. Singular systems and non-convergence throw.
+- **Emission:** a solved segment with bend ≤ 1e-8 becomes a line; bend below
+  `bendTolerance` (default 1 rad) becomes one cubic (⅓-rule handles from the
+  even/odd split of the curvature polynomial); otherwise split at the arclength
+  midpoint (depth ≤ 5). Knots land on exact user coordinates.
+- **Fitting** (`pathToSpiro`): seed knots at the path's own nodes — corners at
+  tangent breaks, `g4` at smooth curve joins, `left`/`right` around straight
+  stretches (collinear polyline nodes stay corners: exact, if knot-heavy) — then
+  refine by greedy worst-point insertion: solve, measure boundary deviation,
+  insert a `g4` knot at the worst sample of every span over `tolerance` (default
+  bbox-diagonal × 1e-3), re-solve; ≤ 10 rounds / 200 knots, best-effort.
+- **Tolerance contract (per brief §5):** conversions are approximate by design;
+  round-trips are validated as *shape deviation within tolerance* (sampled
+  nearest-point Hausdorff), never structural or byte equality. Corpus cases use
+  containment probes away from the boundary and deviation-vs-zero observables.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -274,5 +314,8 @@ inherits the engine-wide near-tangency margin assumptions.
   `simplify` self-union (self-cut + side classification + coincident dedup) with
   auto-simplifying booleans behind the `pathSelfIntersects` probe; corpus
   `boolean.json`. 284 tests passing.
-- **Next:** per brief §10 — F7 nearest path-to-path, then F8 fill-between,
-  F9 spiro conversion.
+- **Phase 8 (done):** F9 spiro ↔ SVG (moved ahead of F7/F8 per user) —
+  `spiroToPath` (solver + emission, all FF knot types) and `pathToSpiro`
+  (deviation-driven fitting), tolerance-contract tests. 318 tests passing.
+- **Next:** interactive example apps (separate sessions), then per brief §10 —
+  F7 nearest path-to-path, F8 fill-between.

@@ -21,6 +21,8 @@ import { nearestPointToPath } from '../src/core/nearest.js';
 import { samplePath } from '../src/core/sample.js';
 import { pathBoundingBox, path } from '../src/core/path.js';
 import { booleanPath, simplify } from '../src/core/boolean.js';
+import { spiroToPath } from '../src/spiro/spiro.js';
+import { pathToSpiro } from '../src/spiro/fit.js';
 import { offsetPath } from '../src/core/offset.js';
 import { stroke } from '../src/core/stroke.js';
 import { rasterize } from '../src/raster/rasterize.js';
@@ -69,6 +71,24 @@ const OPS = {
   'simplify.subpathCount': (input, args = {}) => simplify(withRule(input, args.fillRule)).subpaths.length,
   'simplify.coverageSum': (input, args) =>
     rasterize(simplify(withRule(input, args.fillRule)), args.raster).data.reduce((a, b) => a + b, 0),
+  // F9 spiro. Conversions are approximate by contract — expectations are shape
+  // observables with explicit tolerances (containment probes away from the
+  // boundary; round-trip deviation numbers compared against 0 within tol).
+  'spiro.contains': (input, args) => containsPoint(spiroToPath(input), args.q),
+  'spiro.fitDeviation': (input, args = {}) => {
+    const original = parsePath(input);
+    const back = spiroToPath(pathToSpiro(original, args.opts));
+    let worst = 0;
+    for (const pth of [
+      [original, back],
+      [back, original],
+    ]) {
+      for (const s of samplePath(pth[0], { count: 200 })) {
+        worst = Math.max(worst, nearestPointToPath(s.point, pth[1]).dist);
+      }
+    }
+    return worst;
+  },
   // F5. Offset/stroke expectations are geometric observables (bbox, containment,
   // coverage) — never segment counts, which legitimately differ between ports.
   'offset.boundingBox': (input, args) =>

@@ -3,16 +3,18 @@
 Zero-dependency 2D path geometry for JavaScript (ES6 modules) — SVG path parsing, a curve
 kernel (Bézier + true elliptical arcs), exact winding/containment, anti-aliased
 rasterization, nearest-point queries, arc-length sampling/normals, offset/stroke-to-path,
-and exact true-curve boolean ops (union / intersection / difference / xor, path cutting,
-and `simplify` self-union).
+exact true-curve boolean ops (union / intersection / difference / xor, path cutting,
+and `simplify` self-union), and FontForge-style spiro spline conversion in both
+directions.
 
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: Phases 0–7 done (F0–F6) — 284 tests passing. Booleans read each operand under
-> its own fill rule, handle shared/tangential/nested/identical degeneracies, and
-> auto-simplify self-intersecting operands. Next: F7 nearest path-to-path, F8
-> fill-between, F9 spiro ↔ SVG. See [`TODO.md`](./TODO.md) and
+> Status: Phases 0–8 done (F0–F6, F9) — 318 tests passing. Booleans read each operand
+> under its own fill rule, handle shared/tangential/nested/identical degeneracies, and
+> auto-simplify self-intersecting operands. Spiro conversion (`spiroToPath` /
+> `pathToSpiro`) follows FontForge knot semantics with tolerance-based round-trips.
+> Next: F7 nearest path-to-path, F8 fill-between. See [`TODO.md`](./TODO.md) and
 > [`REFERENCE.md`](./REFERENCE.md) for the full API.
 
 ## Requirements

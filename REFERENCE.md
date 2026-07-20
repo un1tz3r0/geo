@@ -141,6 +141,26 @@ the boolean engine (F6).
   under nonzero and cancel under evenodd; overlap connectors from raw strokes
   disappear. Idempotent on its own output.
 
+## Spiro splines (F9)
+
+Spiro knots (FontForge-style) ↔ Bézier paths. Conversions are approximate by
+contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
+
+- `spiroToPath(contours, {bendTolerance?, fillRule?}) → Path` — solve spiro
+  contour(s) `{ points: [{x, y, type}], closed }` and emit lines/cubics. Types by
+  long name — `'corner' | 'g4' | 'g2' | 'left' | 'right' | 'anchor' | 'handle'` —
+  or FF letter code (`v o c [ ] a h`). G4/G2 knots are curvature-continuous,
+  `left`/`right` bracket exactly straight stretches, `anchor`+`handle` fixes the
+  tangent at the anchor. Open contours get free ends; closed contours may be
+  internally rotated to a valid start. `bendTolerance` (radians per emitted
+  cubic, default 1) trades segment count for accuracy.
+- `pathToSpiro(path, {tolerance?, cornerAngle?, maxRounds?}) → contour[]` — fit
+  spiro contours to existing geometry: corners at tangent breaks, `g4` at smooth
+  joins, brackets around line runs, then deviation-driven knot insertion until
+  `spiroToPath` of the result stays within `tolerance` (default bbox diagonal ×
+  1e-3; best effort). The fill rule is not carried over.
+- `SPIRO_TYPES` — map from FF letter codes to the long type names.
+
 ## Rasterization (F4)
 
 - `rasterize(path, {width, height, mode?, fillRule?, transform?, samples?, ySamples?,

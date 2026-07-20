@@ -78,6 +78,10 @@ export { intersectSegments } from './core/intersections.js';
 export { cutPath } from './core/cut.js';
 export { booleanPath, union, intersection, difference, xor, simplify } from './core/boolean.js';
 
+// --- spiro splines (F9) ---
+export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
+export { pathToSpiro } from './spiro/fit.js';
+
 // --- raster (F4) ---
 export { rasterize } from './raster/rasterize.js';
 export { fitTransform } from './raster/edges.js';

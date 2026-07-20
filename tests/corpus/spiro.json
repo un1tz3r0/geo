@@ -1,0 +1,67 @@
+[
+  {
+    "id": "spiro-corner-triangle-contains",
+    "op": "spiro.contains",
+    "input": {
+      "points": [
+        { "x": 0, "y": 0, "type": "corner" },
+        { "x": 10, "y": 0, "type": "corner" },
+        { "x": 5, "y": 8, "type": "corner" }
+      ],
+      "closed": true
+    },
+    "args": { "q": { "x": 5, "y": 3 } },
+    "expected": true
+  },
+  {
+    "id": "spiro-g4-circle-contains-center",
+    "op": "spiro.contains",
+    "input": {
+      "points": [
+        { "x": 100, "y": 0, "type": "g4" },
+        { "x": 0, "y": 100, "type": "g4" },
+        { "x": -100, "y": 0, "type": "g4" },
+        { "x": 0, "y": -100, "type": "g4" }
+      ],
+      "closed": true
+    },
+    "args": { "q": { "x": 0, "y": 0 } },
+    "expected": true
+  },
+  {
+    "id": "spiro-g4-circle-excludes-outside",
+    "op": "spiro.contains",
+    "input": {
+      "points": [
+        { "x": 100, "y": 0, "type": "g4" },
+        { "x": 0, "y": 100, "type": "g4" },
+        { "x": -100, "y": 0, "type": "g4" },
+        { "x": 0, "y": -100, "type": "g4" }
+      ],
+      "closed": true
+    },
+    "args": { "q": { "x": 102, "y": 0 } },
+    "expected": false
+  },
+  {
+    "id": "spiro-fit-square-roundtrip-exact",
+    "op": "spiro.fitDeviation",
+    "input": "M0 0 L100 0 L100 100 L0 100 Z",
+    "expected": 0,
+    "tol": 1e-6
+  },
+  {
+    "id": "spiro-fit-circle-roundtrip",
+    "op": "spiro.fitDeviation",
+    "input": "M0 100 A100 100 0 0 0 200 100 A100 100 0 0 0 0 100 Z",
+    "expected": 0,
+    "tol": 0.3
+  },
+  {
+    "id": "spiro-fit-blob-roundtrip",
+    "op": "spiro.fitDeviation",
+    "input": "M0 0 C100 120 200 -40 300 30 C350 65 320 140 250 150 C180 160 90 130 0 0 Z",
+    "expected": 0,
+    "tol": 0.5
+  }
+]

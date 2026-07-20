@@ -127,6 +127,41 @@ test('public API exposes the boolean/cut surface (Phase 7, F6)', () => {
   assert.ok(api.containsPoint(u, vec2(7, 7)));
 });
 
+test('spiro (src/spiro) imports only from core/ or its own layer', () => {
+  const spiroDir = join(here, '..', 'src', 'spiro');
+  const importRe = /from\s+['"]([^'"]+)['"]/g;
+  for (const f of readdirSync(spiroDir)) {
+    if (!f.endsWith('.js')) continue;
+    const src = readFileSync(join(spiroDir, f), 'utf8');
+    for (const m of src.matchAll(importRe)) {
+      const spec = m[1];
+      assert.ok(
+        spec.startsWith('./') || spec.startsWith('../core/'),
+        `${f}: import '${spec}' must stay within spiro/ or ../core/`,
+      );
+    }
+  }
+});
+
+test('public API exposes the spiro surface (Phase 8, F9)', () => {
+  for (const name of ['spiroToPath', 'pathToSpiro', 'SPIRO_TYPES']) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const p = api.spiroToPath({
+    points: [
+      { x: 0, y: 0, type: 'corner' },
+      { x: 10, y: 0, type: 'corner' },
+      { x: 5, y: 8, type: 'corner' },
+    ],
+    closed: true,
+  });
+  assert.equal(p.subpaths.length, 1);
+  assert.ok(api.containsPoint(p, api.vec2(5, 3)));
+  const back = api.pathToSpiro(p);
+  assert.equal(back.length, 1);
+  assert.equal(back[0].points.length, 3);
+});
+
 test('public API exposes the raster + winding surface (Phase 3)', () => {
   for (const name of [
     'rasterize',

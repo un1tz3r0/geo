@@ -5,6 +5,27 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-20
 
 ### Added
+- **Phase 8 — F9 spiro ↔ SVG (`src/spiro/`; moved ahead of F7/F8 per user):**
+  - `spiroToPath(contours, opts)` — FontForge-style spiro splines to Bézier
+    paths: full knot set (corner/g4/g2/left/right/anchor+handle, long names or
+    FF letter codes), open contours with free or anchor-fixed ends, closed
+    contours auto-rotated to a valid start. Solver is an independent
+    implementation of Levien's polynomial-spiral math (libspiro as algorithm
+    reference only, GPLv3 — not ported code): Gauss–Legendre spiral integration,
+    dense cyclic Newton solve with reference-identical per-knot constraint
+    bookkeeping. Emission: lines / one cubic per ≤`bendTolerance` radians of
+    bend (default 1), midpoint subdivision above.
+  - `pathToSpiro(path, opts)` — lossy inverse: knots seeded at nodes (corners at
+    tangent breaks, g4 at smooth joins, left/right bracketing straight runs),
+    refined by deviation-driven worst-point knot insertion to `tolerance`
+    (default bbox diagonal × 1e-3, best effort).
+  - Per the tolerance contract (brief §5), all round-trip tests assert sampled
+    shape deviation within chosen tolerances — never exact equality. Tests:
+    solver invariants (integrator closed forms, ends identities, jinc table),
+    behavior (4-G4 near-circle, curvature continuity, exact bracketed lines,
+    fixed anchor tangents), fitting round-trips; corpus `spiro.json`
+    (containment + deviation observables); spiro layering smoke test.
+    Suite: **318 passing**.
 - **Phase 7 stage D — F6 `simplify` (self-union):**
   - `simplify(path)` — rewrites a self-intersecting path (crossing/coincident
     subpaths, figure-eights, cubic double points, raw offset/stroke outlines) as a
