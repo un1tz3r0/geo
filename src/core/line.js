@@ -14,6 +14,11 @@ export function derivativeAt(seg) {
   return sub(seg.p1, seg.p0);
 }
 
+/** Second derivative: zero for a line. */
+export function derivative2At() {
+  return vec2(0, 0);
+}
+
 /** Axis-aligned bounding box. */
 export function boundingBox(seg) {
   return {

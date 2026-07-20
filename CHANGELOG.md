@@ -2,6 +2,31 @@
 
 All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 
+## 2026-07-19
+
+### Added
+- **Phase 6 — F5 offset / stroke-to-path:**
+  - Kernel: `derivative2At` (all segment types), signed `curvatureAt`
+    (cross(C′,C″)/‖C′‖³), `reverseSegment` (arcs flip `sweep`), `reverseSubpath`.
+  - `src/core/offset.js` — `offsetSegment` (exact translated line / concentric
+    circular arc; recursive subdivide-and-fit cubic approximation for quads, cubics,
+    and elliptical arcs, error-checked against sampled offset distance),
+    `offsetSubpath`/`offsetPath` (round/miter+limit/bevel joins on the gap side per
+    SVG semantics, straight connectors on the overlap side, implicit closing chord
+    included; positive d = left-normal side).
+  - `src/core/stroke.js` — `stroke(path, {width, cap, join, miterLimit, tolerance})`:
+    open subpaths → one closed outline (both sides as left offsets of the forward and
+    reversed walks + butt/round/square caps); closed subpaths → two opposite-winding
+    boundaries (annulus). Output fillRule is always `'nonzero'`; raw outlines may
+    self-intersect at concave corners (trimming deferred to F6 union).
+  - Tests: per-type offset-distance invariants vs dense sampling, exact
+    circle/rectangle cases, join/corner counts, miterLimit fallback,
+    offset-then-offset-back ≈ identity, annulus containment, raster area
+    cross-checks (butt 20, +π round caps, square frame 80). Corpus
+    `tests/corpus/offset.json` (bbox/containment/coverage observables — deliberately
+    no segment counts, which may differ between ports). Suite: **185 passing**.
+- Docs: DESIGN.md offset/stroke section; REFERENCE.md F5 API + kernel additions.
+
 ## 2026-07-18 (later)
 
 ### Added

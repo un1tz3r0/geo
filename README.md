@@ -7,10 +7,10 @@ rasterization, and (in later phases) nearest-point, offset/stroke, and boolean o
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: Phases 0–5 done — core value types, SVG parse/serialize, the per-segment
+> Status: Phases 0–6 done — core value types, SVG parse/serialize, the per-segment
 > geometry kernel, exact winding/containment, nearest-point-to-path, arc-length
-> sampling/normals, and a three-mode rasterizer (analytic reference, supersample,
-> hybrid). Next: offset/stroke-to-path, boolean ops. See [`TODO.md`](./TODO.md).
+> sampling/normals, a three-mode rasterizer (analytic reference, supersample,
+> hybrid), and offset/stroke-to-path. Next: boolean ops. See [`TODO.md`](./TODO.md).
 
 ## Requirements
 

@@ -54,6 +54,17 @@ Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
 - [x] corpus analytic/hybrid cases; DESIGN.md raster section (coverage semantics,
       accumulation math, fill-rule mapping + evenodd caveat)
 
+## Phase 6 — F5 offset / stroke-to-path
+Plan: `~/.claude/plans/mossy-puzzling-cookie.md`
+- [x] kernel: `derivative2At` + `curvatureAt` (all types), `reverseSegment`/`reverseSubpath` + tests
+- [x] offset.js part 1: `offsetSegment` — exact line/circular-arc, subdivide-and-fit
+      cubic approximation for quad/cubic/elliptical + tests (sampled distance ≈ |d|)
+- [x] offset.js part 2: joins (round/miter+limit/bevel, concave connector) +
+      `offsetSubpath`/`offsetPath` + tests (circle exact, offset-back ≈ identity)
+- [x] stroke.js: caps (butt/round/square) + assembly (open→1 closed outline,
+      closed→annulus pair) + tests (rect exactness, raster area, miterLimit fallback)
+- [x] index.js exports + smoke test; corpus offset.json; DESIGN/REFERENCE/CHANGELOG
+
 ---
-_Phases 0–5 complete — 149 tests passing (`npm test`). Next: F5 offset/stroke-to-path,
-then F6 boolean ops (brief §8), planned separately._
+_Phases 0–6 complete — 185 tests passing (`npm test`). Next: F6 boolean ops / cut
+(brief §8), planned separately._

@@ -112,6 +112,20 @@ export function derivativeAt(seg, t) {
   return vec2(dxdθ * c.dtheta, dydθ * c.dtheta);
 }
 
+/** Second derivative with respect to t: d²P/dθ² · dθ² (dθ constant in t). */
+export function derivative2At(seg, t) {
+  const c = arcCenter(seg);
+  const theta = c.theta1 + t * c.dtheta;
+  const cosP = Math.cos(c.phi);
+  const sinP = Math.sin(c.phi);
+  const ct = Math.cos(theta);
+  const st = Math.sin(theta);
+  // d²/dθ² of (rx cosθ, ry sinθ) rotated by phi: (−rx cosθ, −ry sinθ) rotated by phi.
+  const d2xdθ2 = -c.rx * ct * cosP + c.ry * st * sinP;
+  const d2ydθ2 = -c.rx * ct * sinP - c.ry * st * cosP;
+  return vec2(d2xdθ2 * c.dtheta * c.dtheta, d2ydθ2 * c.dtheta * c.dtheta);
+}
+
 /** Exact axis-aligned bounding box (endpoints + angular extrema within the sweep). */
 export function boundingBox(seg) {
   const c = arcCenter(seg);

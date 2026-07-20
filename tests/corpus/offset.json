@@ -1,0 +1,73 @@
+[
+  {
+    "id": "offset-circle-outward-bbox",
+    "op": "offset.boundingBox",
+    "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
+    "args": { "d": 1 },
+    "expected": { "minX": 0, "minY": 0, "maxX": 8, "maxY": 8 },
+    "tol": 1e-9
+  },
+  {
+    "id": "offset-circle-inward-bbox",
+    "op": "offset.boundingBox",
+    "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
+    "args": { "d": -1 },
+    "expected": { "minX": 2, "minY": 2, "maxX": 6, "maxY": 6 },
+    "tol": 1e-9
+  },
+  {
+    "id": "offset-square-outward-miter-bbox",
+    "op": "offset.boundingBox",
+    "input": "M0 0 L4 0 L4 4 L0 4 Z",
+    "args": { "d": -1, "opts": { "join": "miter" } },
+    "expected": { "minX": -1, "minY": -1, "maxX": 5, "maxY": 5 },
+    "tol": 1e-9
+  },
+  {
+    "id": "offset-square-round-corner-inside",
+    "op": "offset.contains",
+    "input": "M0 0 L4 0 L4 4 L0 4 Z",
+    "args": { "d": -1, "opts": { "join": "round" }, "q": { "x": -0.5, "y": -0.5 } },
+    "expected": true
+  },
+  {
+    "id": "offset-square-round-corner-outside",
+    "op": "offset.contains",
+    "input": "M0 0 L4 0 L4 4 L0 4 Z",
+    "args": { "d": -1, "opts": { "join": "round" }, "q": { "x": -0.9, "y": -0.9 } },
+    "expected": false
+  },
+  {
+    "id": "stroke-line-round-cap-inside",
+    "op": "stroke.contains",
+    "input": "M0 0 L4 0",
+    "args": { "opts": { "width": 2, "cap": "round" }, "q": { "x": -0.5, "y": 0 } },
+    "expected": true
+  },
+  {
+    "id": "stroke-line-butt-cap-outside",
+    "op": "stroke.contains",
+    "input": "M0 0 L4 0",
+    "args": { "opts": { "width": 2 }, "q": { "x": -0.5, "y": 0 } },
+    "expected": false
+  },
+  {
+    "id": "stroke-line-butt-area",
+    "op": "stroke.coverageSum",
+    "input": "M2 2 L10 2",
+    "args": { "opts": { "width": 2 }, "raster": { "width": 12, "height": 4 } },
+    "expected": 16,
+    "tol": 1e-9
+  },
+  {
+    "id": "stroke-closed-square-miter-band-area",
+    "op": "stroke.coverageSum",
+    "input": "M2 2 L8 2 L8 8 L2 8 Z",
+    "args": {
+      "opts": { "width": 2, "join": "miter" },
+      "raster": { "width": 10, "height": 10 }
+    },
+    "expected": 48,
+    "tol": 1e-9
+  }
+]

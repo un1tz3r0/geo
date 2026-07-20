@@ -8,7 +8,7 @@
 // data. There is deliberately no mutable builder: fewer concepts, and a clean port to the
 // other target languages.
 
-import { startPoint, endPoint, boundingBox, line } from './segment.js';
+import { startPoint, endPoint, boundingBox, line, reverseSegment } from './segment.js';
 import { EPS_COINCIDENT } from './tolerance.js';
 
 /** @typedef {'nonzero'|'evenodd'} FillRule */
@@ -69,6 +69,16 @@ export function closingChord(sp) {
   const e = subpathEnd(sp);
   if (Math.hypot(e.x - s.x, e.y - s.y) <= EPS_COINCIDENT) return null;
   return line(e, s);
+}
+
+/**
+ * The same boundary traversed in the opposite direction: segment order and each
+ * segment reversed. The closed flag is preserved (the implicit closing chord of the
+ * reversal is the original chord reversed).
+ */
+export function reverseSubpath(sp) {
+  const segments = sp.segments.map((seg) => reverseSegment(seg)).reverse();
+  return subpath(segments, { closed: sp.closed });
 }
 
 /**

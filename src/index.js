@@ -48,6 +48,10 @@ export {
   nearestPoint,
   intersect,
   tAtLength,
+  // Phase 6 (F5) kernel additions
+  derivative2At,
+  curvatureAt,
+  reverseSegment,
 } from './core/segment.js';
 export { arcCenter } from './core/arc.js';
 export {
@@ -59,10 +63,15 @@ export {
   subpathEnd,
   pathBoundingBox,
   closingChord,
+  reverseSubpath,
 } from './core/path.js';
 export { windingAt, containsPoint } from './core/winding.js';
 export { nearestPointToPath } from './core/nearest.js';
 export { samplePath, nodeNormals } from './core/sample.js';
+
+// --- offset / stroke (F5) ---
+export { offsetSegment, offsetSubpath, offsetPath } from './core/offset.js';
+export { stroke } from './core/stroke.js';
 
 // --- raster (F4) ---
 export { rasterize } from './raster/rasterize.js';

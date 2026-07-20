@@ -179,3 +179,71 @@ test('intersect: two crossing cubics', () => {
     assert.ok(dist(p1, p2) < 1e-6, 'intersection consistent on both curves');
   }
 });
+
+// --- Phase 6 kernel additions: second derivative, curvature, reversal ------------------
+
+test('derivative2At matches central finite difference of derivativeAt (all types)', async () => {
+  const { derivative2At } = await import('../../src/core/segment.js');
+  const h = 1e-6;
+  for (const [name, seg] of Object.entries(SEGS)) {
+    for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const d2 = derivative2At(seg, t);
+      const dp = derivativeAt(seg, t + h);
+      const dm = derivativeAt(seg, t - h);
+      const fdx = (dp.x - dm.x) / (2 * h);
+      const fdy = (dp.y - dm.y) / (2 * h);
+      const scale = Math.max(1, Math.hypot(fdx, fdy));
+      assert.ok(
+        Math.hypot(d2.x - fdx, d2.y - fdy) / scale < 1e-4,
+        `${name} d2 at t=${t}: got (${d2.x},${d2.y}), fd (${fdx},${fdy})`,
+      );
+    }
+  }
+});
+
+test('curvatureAt: line is zero, circular arc is ±1/r by sweep direction', async () => {
+  const { curvatureAt } = await import('../../src/core/segment.js');
+  assert.equal(curvatureAt(L, 0.5), 0);
+  // A is sweep=false (CW in the y-up sense → dtheta < 0): κ = −1/5.
+  for (const t of [0.1, 0.5, 0.9]) {
+    assert.ok(Math.abs(curvatureAt(A, t) - -1 / 5) < 1e-9, `sweep=false κ at t=${t}`);
+  }
+  const Accw = arc(vec2(0, 0), vec2(10, 0), 5, 5, 0, false, true);
+  for (const t of [0.1, 0.5, 0.9]) {
+    assert.ok(Math.abs(curvatureAt(Accw, t) - 1 / 5) < 1e-9, `sweep=true κ at t=${t}`);
+  }
+});
+
+test('reverseSegment: pointAt(rev, t) = pointAt(seg, 1−t), type preserved (all types)', async () => {
+  const { reverseSegment } = await import('../../src/core/segment.js');
+  for (const [name, seg] of Object.entries(SEGS)) {
+    const rev = reverseSegment(seg);
+    assert.equal(rev.type, seg.type, `${name} type`);
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      assert.ok(
+        veq(pointAt(rev, t), pointAt(seg, 1 - t), 1e-9),
+        `${name} reversed point at t=${t}`,
+      );
+    }
+  }
+});
+
+test('reverseSubpath: reversed order and geometry, closed flag preserved', async () => {
+  const { reverseSubpath } = await import('../../src/core/path.js');
+  const { subpath, subpathStart, subpathEnd } = await import('../../src/core/path.js');
+  const sp = subpath(
+    [line(vec2(0, 0), vec2(10, 0)), quad(vec2(10, 0), vec2(12, 5), vec2(10, 10))],
+    { closed: false },
+  );
+  const rev = reverseSubpath(sp);
+  assert.equal(rev.closed, false);
+  assert.equal(rev.segments.length, 2);
+  assert.ok(veq(subpathStart(rev), subpathEnd(sp), 1e-12));
+  assert.ok(veq(subpathEnd(rev), subpathStart(sp), 1e-12));
+  assert.equal(rev.segments[0].type, 'quad');
+  const closed = subpath([line(vec2(0, 0), vec2(4, 0)), line(vec2(4, 0), vec2(4, 4))], {
+    closed: true,
+  });
+  assert.equal(reverseSubpath(closed).closed, true);
+});

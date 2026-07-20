@@ -135,6 +135,44 @@ open ones included — per SVG fill semantics.
   - **`hybrid`** — exact winding intervals in x (no horizontal quantization), M
     sub-scanlines per pixel row in y (default 4): "analytic in x, sampled in y".
 
+## Offset & stroke (Phase 6, F5)
+
+- **Sign convention:** positive `d` displaces along the left normal (`perp` = +90°
+  CCW), consistent with the normal-orientation convention above.
+- **Exact where possible:** a line offsets to a translated line; a *circular* arc to a
+  concentric arc (sweep-CCW travel has its left normal pointing at the center, so `+d`
+  shrinks the radius; a radius collapsing to ≤ `EPS` drops the segment and the joins
+  bridge the gap). True arcs staying arcs is why the segment model preserves them.
+- **Approximated elsewhere:** the offset of a Bézier is not a Bézier and the offset of
+  an ellipse is not an ellipse, so quads/cubics/elliptical arcs use recursive
+  **subdivide-and-fit**: per piece, one cubic whose endpoints and end-tangent
+  directions match the true offset and whose handle lengths interpolate the true
+  offset midpoint (2×2 linear solve); accepted when the sampled offset-distance error
+  at 6 interior parameters is ≤ `tolerance` (default `FLATNESS`), else split at
+  t = ½ and recurse (depth cap 16). Offset cusps (curvature radius = |d|) are
+  localized by the recursion, not solved for — best-effort in a vanishing
+  neighborhood, the standard production trade-off.
+- **Joins:** consecutive chains are bridged at corners. On the gap side (turn bending
+  away from the offset side, `turn·d < 0`): `'round'` = exact arc centered on the
+  corner (radius |d|), `'miter'` = tangent-line intersection with the SVG limit test
+  (tip distance / |d| = 1/sin(θ/2) ≤ `miterLimit`, else bevel), `'bevel'` = chord. On
+  the overlap side a straight connector is emitted; the overlap resolves under the
+  nonzero rule. **Raw offsets/strokes may therefore self-intersect** — trimming is
+  F6's union. `offsetPath` defaults to `'round'` (offsets invert cleanly:
+  offset-then-offset-back ≈ identity), `stroke` to SVG's `'miter'`.
+- **Stroke assembly:** both stroke sides are *left* offsets — the forward walk and the
+  reversed walk (`reverseSubpath`) each offset by `+width/2` — so one join routine
+  serves both sides. Open subpaths close into a single outline via end caps (`'butt'`
+  chord, `'round'` semicircular arc, `'square'` extension by w/2); closed subpaths
+  yield two opposite-winding boundaries forming an annulus. Output always carries
+  `fillRule: 'nonzero'`.
+- **Kernel additions:** `derivative2At`/`curvatureAt` (per-type second derivative;
+  signed κ = cross(C′,C″)/‖C′‖³) and `reverseSegment`/`reverseSubpath` (arcs flip
+  `sweep`) — the reversal utilities are shared groundwork for F6.
+- **Corpus rule:** offset/stroke golden cases assert geometric observables (bounding
+  boxes, containment, coverage sums), never segment counts — subdivision granularity
+  may legitimately differ between ports.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -148,5 +186,7 @@ open ones included — per SVG fill semantics.
 - **Phase 4 (done):** F2 `nearestPointToPath` (bbox-pruned, corner-aware side) and F3
   `samplePath`/`nodeNormals` + `tAtLength` inverse arc length.
 - **Phase 5 (done):** analytic (reference, now the default mode) and hybrid
-  rasterization, cross-validated against supersampling. 149 tests passing.
-- **Next:** F5 offset / stroke-to-path, then F6 boolean ops (per brief §8).
+  rasterization, cross-validated against supersampling.
+- **Phase 6 (done):** F5 offset (`offsetSegment`/`offsetSubpath`/`offsetPath`) and
+  `stroke`-to-path, plus kernel curvature/reversal utilities. 185 tests passing.
+- **Next:** F6 boolean ops / cut (per brief §8).

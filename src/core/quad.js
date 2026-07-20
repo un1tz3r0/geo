@@ -17,6 +17,14 @@ export function derivativeAt(seg, t) {
   return vec2(x, y);
 }
 
+/** Second derivative (constant): B''(t) = 2(p2 − 2p1 + p0). */
+export function derivative2At(seg) {
+  return vec2(
+    2 * (seg.p2.x - 2 * seg.p1.x + seg.p0.x),
+    2 * (seg.p2.y - 2 * seg.p1.y + seg.p0.y),
+  );
+}
+
 // Parameter of the derivative root on one axis, or null if none in (0,1).
 // B'(t)=0 → (a−b) + t(a−2b+c) = 0 with a,b,c the control components on that axis.
 function extremumT(a, b, c) {

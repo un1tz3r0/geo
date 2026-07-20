@@ -75,6 +75,27 @@ test('raster (src/raster) imports only from core/ or its own layer', () => {
   }
 });
 
+test('public API exposes the offset/stroke surface (Phase 6, F5)', () => {
+  for (const name of [
+    'offsetSegment',
+    'offsetSubpath',
+    'offsetPath',
+    'stroke',
+    'derivative2At',
+    'curvatureAt',
+    'reverseSegment',
+    'reverseSubpath',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { vec2, line, subpath, path } = api;
+  const p = path([subpath([line(vec2(0, 0), vec2(4, 0))], { closed: false })]);
+  const outline = api.stroke(p, { width: 2 });
+  assert.equal(outline.fillRule, 'nonzero');
+  assert.equal(outline.subpaths.length, 1);
+  assert.ok(api.containsPoint(outline, vec2(2, 0)));
+});
+
 test('public API exposes the raster + winding surface (Phase 3)', () => {
   for (const name of [
     'rasterize',

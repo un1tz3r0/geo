@@ -48,6 +48,11 @@ Constructors (arcs are kept as true arcs, never flattened):
   (coincident/overlapping, tangency, endpoint-on-curve) are deferred to the boolean engine
   (F6) and may return fewer points.
 - `arcCenter(seg) → {cx, cy, rx, ry, phi, theta1, dtheta}` — endpoint→center parameterization.
+- `derivative2At(seg, t) → Vec2` — second derivative (acceleration).
+- `curvatureAt(seg, t) → number` — signed curvature `cross(C′, C″)/‖C′‖³`; positive when
+  bending toward the left normal; `0` at a degenerate point (`‖C′‖ ≈ 0`).
+- `reverseSegment(seg) → seg` — same geometry traversed backwards (`t ↦ 1−t`);
+  arcs swap endpoints and flip `sweep`.
 
 ## Paths
 
@@ -60,6 +65,8 @@ Constructors (arcs are kept as true arcs, never flattened):
   subpath (SVG `Z` geometry), or `null` when open/empty/already coincident. Boundary
   walks (sampling, node normals, nearest-point) include it; a hit on it reports
   `segIndex = segments.length`.
+- `reverseSubpath(sp) → Subpath` — segment order and each segment reversed; `closed`
+  preserved.
 
 ## Nearest point / sampling (F2, F3)
 
@@ -83,6 +90,30 @@ Constructors (arcs are kept as true arcs, never flattened):
   `q` (subpaths implicitly closed; specified for `q` off the boundary).
 - `containsPoint(path, q, fillRule?) → boolean` — inside test; fill rule defaults to the
   one carried on the path.
+
+## Offset / stroke (F5)
+
+Sign convention: positive `d` offsets along the **left** normal. Lines and circular
+arcs offset exactly (translated line / concentric arc); quads, cubics, and elliptical
+arcs are approximated by cubics to `tolerance` (sampled offset-distance error, default
+`FLATNESS`). Raw results may self-intersect at concave corners or where `|d|` exceeds
+the local feature size — they fill correctly under `nonzero`; trimming is deferred to
+the boolean engine (F6).
+
+- `offsetSegment(seg, d, tolerance?) → seg[]` — chain from the displaced start to the
+  displaced end point; `[]` when a circular arc's offset radius collapses to ≤ `EPS`.
+- `offsetSubpath(sp, d, {join?, miterLimit?, tolerance?}) → Subpath | null` — offsets
+  the boundary (implicit closing chord included) and bridges corner gaps per `join`
+  (`'round'` default here | `'miter'` + `miterLimit` (default 4, SVG semantics:
+  falls back to bevel past the limit) | `'bevel'`); overlapping (concave) corners get
+  a straight connector. `null` when everything collapses.
+- `offsetPath(path, d, opts?) → Path` — per-subpath offset; collapsed subpaths drop
+  out; fill rule preserved.
+- `stroke(path, {width, cap?, join?, miterLimit?, tolerance?}) → Path` — fillable
+  outline of the stroked geometry, always `fillRule: 'nonzero'`. `width` required
+  (> 0); `cap ∈ {'butt'(default),'round','square'}`; `join` defaults to `'miter'`
+  (SVG). Open subpaths become one closed outline (two offset sides + two caps);
+  closed subpaths become two opposite-winding boundaries (an annulus).
 
 ## Rasterization (F4)
 

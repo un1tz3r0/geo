@@ -140,6 +140,44 @@ export function derivativeAt(seg, t) {
   return moduleFor(seg.type).derivativeAt(seg, t);
 }
 
+/** Second derivative (acceleration) at parameter t. */
+export function derivative2At(seg, t) {
+  return moduleFor(seg.type).derivative2At(seg, t);
+}
+
+/**
+ * Signed curvature at t: κ = cross(C', C'') / ‖C'‖³. Positive where the curve bends
+ * toward the left normal (counter-clockwise turning). Zero for lines; ±1/r on a
+ * circular arc. Returns 0 at a degenerate point (‖C'‖ ≈ 0) rather than dividing by ~0.
+ */
+export function curvatureAt(seg, t) {
+  const d1 = derivativeAt(seg, t);
+  const d2 = derivative2At(seg, t);
+  const speed = Math.hypot(d1.x, d1.y);
+  if (speed <= EPS) return 0;
+  return (d1.x * d2.y - d1.y * d2.x) / (speed * speed * speed);
+}
+
+/**
+ * The same geometry traversed in the opposite direction (t ↦ 1−t). Control points
+ * reverse; an arc swaps endpoints and flips its sweep flag (largeArc is unchanged —
+ * it selects the same physical arc from the swapped endpoints).
+ */
+export function reverseSegment(seg) {
+  switch (seg.type) {
+    case LINE:
+      return line(seg.p1, seg.p0);
+    case QUAD:
+      return quad(seg.p2, seg.p1, seg.p0);
+    case CUBIC:
+      return cubic(seg.p3, seg.p2, seg.p1, seg.p0);
+    case ARC:
+      return arc(seg.p1, seg.p0, seg.rx, seg.ry, seg.xAxisRotation, seg.largeArc, !seg.sweep);
+    default:
+      throw new TypeError(`reverseSegment: unknown segment type ${seg && seg.type}`);
+  }
+}
+
 /** Unit tangent at t. Zero vector at a cusp / degenerate point. */
 export function tangentAt(seg, t) {
   return normalize(derivativeAt(seg, t));

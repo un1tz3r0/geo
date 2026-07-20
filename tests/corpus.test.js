@@ -17,6 +17,9 @@ import { arcLength, boundingBox } from '../src/core/segment.js';
 import { windingAt, containsPoint } from '../src/core/winding.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
 import { samplePath } from '../src/core/sample.js';
+import { pathBoundingBox } from '../src/core/path.js';
+import { offsetPath } from '../src/core/offset.js';
+import { stroke } from '../src/core/stroke.js';
 import { rasterize } from '../src/raster/rasterize.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +40,15 @@ const OPS = {
   'raster.coverage': (input, args) => rasterize(parsePath(input), args),
   'raster.coverageSum': (input, args) =>
     rasterize(parsePath(input), args).data.reduce((a, b) => a + b, 0),
+  // F5. Offset/stroke expectations are geometric observables (bbox, containment,
+  // coverage) — never segment counts, which legitimately differ between ports.
+  'offset.boundingBox': (input, args) =>
+    pathBoundingBox(offsetPath(parsePath(input), args.d, args.opts)),
+  'offset.contains': (input, args) =>
+    containsPoint(offsetPath(parsePath(input), args.d, args.opts), args.q),
+  'stroke.contains': (input, args) => containsPoint(stroke(parsePath(input), args.opts), args.q),
+  'stroke.coverageSum': (input, args) =>
+    rasterize(stroke(parsePath(input), args.opts), args.raster).data.reduce((a, b) => a + b, 0),
 };
 
 // Deep comparison: numbers within tol, strings/booleans/null exact, arrays/objects recurse.

@@ -31,6 +31,15 @@ export function derivativeAt(seg, t) {
   );
 }
 
+/** Second derivative: B''(t) = 6[(1−t)(p2−2p1+p0) + t(p3−2p2+p1)]. */
+export function derivative2At(seg, t) {
+  const comp = (a, b, c, d) => 6 * ((1 - t) * (c - 2 * b + a) + t * (d - 2 * c + b));
+  return vec2(
+    comp(seg.p0.x, seg.p1.x, seg.p2.x, seg.p3.x),
+    comp(seg.p0.y, seg.p1.y, seg.p2.y, seg.p3.y),
+  );
+}
+
 // Parameters in (0,1) where the derivative vanishes on one axis.
 // B'(t)/3 = a·t² + b·t + c with a=(d1−2d2+d3), b=2(d2−d1), c=d1.
 function extremaT(p0, p1, p2, p3) {
