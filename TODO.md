@@ -96,4 +96,6 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
 
 ---
 _Phases 0–7 complete (F6 booleans incl. `simplify` self-union) — 284 tests passing
-(`npm test`). Next: F7 nearest path-to-path (brief §10)._
+(`npm test`). Next: F7 nearest path-to-path, then F8 fill-between, F9 spiro (brief §10).
+Before F7: interactive/graphical example apps (separate sessions, 2026-07-20) to exercise
+the API surface and shake out real-world-usage bugs._

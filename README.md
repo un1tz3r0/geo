@@ -2,15 +2,18 @@
 
 Zero-dependency 2D path geometry for JavaScript (ES6 modules) — SVG path parsing, a curve
 kernel (Bézier + true elliptical arcs), exact winding/containment, anti-aliased
-rasterization, and (in later phases) nearest-point, offset/stroke, and boolean ops.
+rasterization, nearest-point queries, arc-length sampling/normals, offset/stroke-to-path,
+and exact true-curve boolean ops (union / intersection / difference / xor, path cutting,
+and `simplify` self-union).
 
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: Phases 0–6 done — core value types, SVG parse/serialize, the per-segment
-> geometry kernel, exact winding/containment, nearest-point-to-path, arc-length
-> sampling/normals, a three-mode rasterizer (analytic reference, supersample,
-> hybrid), and offset/stroke-to-path. Next: boolean ops. See [`TODO.md`](./TODO.md).
+> Status: Phases 0–7 done (F0–F6) — 284 tests passing. Booleans read each operand under
+> its own fill rule, handle shared/tangential/nested/identical degeneracies, and
+> auto-simplify self-intersecting operands. Next: F7 nearest path-to-path, F8
+> fill-between, F9 spiro ↔ SVG. See [`TODO.md`](./TODO.md) and
+> [`REFERENCE.md`](./REFERENCE.md) for the full API.
 
 ## Requirements
 
@@ -40,6 +43,18 @@ Vec2.normalize(vec2(3, 4));       // unit vector
 
 `vec2` is the constructor; `Vec2` is the algebra namespace (`Vec2.dot`, `Vec2.cross`,
 `Vec2.perp`, `Vec2.lerp`, …).
+
+```js
+import { parsePath, serializePath, union, simplify, stroke } from '@geo/paths';
+
+// Boolean ops on filled regions (each operand read under its own fill rule):
+const a = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+const b = parsePath('M5 5 L15 5 L15 15 L5 15 Z');
+serializePath(union(a, b)); // one clean 8-segment outline, fillRule 'nonzero'
+
+// Stroke to a fillable outline, then self-union away its overlap loops:
+const outline = simplify(stroke(parsePath('M0 0 L10 0 L10 10'), { width: 2, join: 'round' }));
+```
 
 ## Testing
 
