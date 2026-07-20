@@ -71,7 +71,7 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
       line/arc, circle/circle+overlap) + tests
 - [x] A2: general curve/curve (bbox subdivision + Newton, tangential flag, overlap
       sampling, dedupe/snap to 0/1); segment.js `intersect` → thin wrapper; corpus
-- [ ] B: cut.js `cutPath` (split at sorted params, chord materialized) + tests + corpus
+- [x] B: cut.js `cutPath` (split at sorted params, chord materialized) + tests + corpus
 - [ ] C1: boolean.js classify (midpoint containsPoint, own fill rules) + op table +
       rechain + `union`/`intersection`/`difference`/`xor` + property/exact tests
 - [ ] C2: degeneracy suite (shared edge, identical, tangential, nested) + corpus

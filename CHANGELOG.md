@@ -22,6 +22,13 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
   - Tests: 26 intersection cases (closed-form exactness, tangencies, shared
     endpoints, T-junctions, full/partial/reversed coincidence, consistency checks);
     corpus `tests/corpus/intersections.json`. Suite: **216 passing**.
+- **Phase 7 stage B — F6 `cutPath` (`src/core/cut.js`):**
+  - `cutPath(a, b)` — a's geometry with every boundary segment split at intersections
+    with b's drawn boundary (points + coincidence endpoints; implicit Z chords
+    materialized on both sides); `boundarySegments`/`splitSegmentAt` shared with the
+    upcoming boolean engine. Tests: geometry identity (boundary length + dense
+    samples on original), chord cutting, multi-split arcs, partial shared edges;
+    corpus `cut.segmentCounts` cases. Suite: **226 passing**.
 - **Phase 6 — F5 offset / stroke-to-path:**
   - Kernel: `derivative2At` (all segment types), signed `curvatureAt`
     (cross(C′,C″)/‖C′‖³), `reverseSegment` (arcs flip `sweep`), `reverseSubpath`.

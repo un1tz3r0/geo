@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { parsePath, serializePath } from '../src/io/svg.js';
 import { arcLength, boundingBox } from '../src/core/segment.js';
 import { intersectSegments } from '../src/core/intersections.js';
+import { cutPath } from '../src/core/cut.js';
 import { windingAt, containsPoint } from '../src/core/winding.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
 import { samplePath } from '../src/core/sample.js';
@@ -43,6 +44,10 @@ const OPS = {
     rasterize(parsePath(input), args).data.reduce((a, b) => a + b, 0),
   // F6. Both segments given as single-segment `d` strings (input = A, args.other = B).
   'segments.intersect': (input, args) => intersectSegments(firstSeg(input), firstSeg(args.other)),
+  // Cut piece counts are geometry-determined (unlike offset subdivision counts) and
+  // therefore portable corpus observables.
+  'cut.segmentCounts': (input, args) =>
+    cutPath(parsePath(input), parsePath(args.other)).subpaths.map((sp) => sp.segments.length),
   // F5. Offset/stroke expectations are geometric observables (bbox, containment,
   // coverage) — never segment counts, which legitimately differ between ports.
   'offset.boundingBox': (input, args) =>
