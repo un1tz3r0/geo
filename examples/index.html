@@ -1,0 +1,104 @@
+<title>@geo/paths — interactive demos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>@geo/paths</h1>
+  <span class="sub">interactive demos</span>
+</header>
+
+<section class="lead">
+  <h2>Interactive demos</h2>
+  <p>
+    Discoverable, real-time demonstrations of the path-geometry kernel. Drag the handles;
+    the geometry reacts live. Every path you see is drawn with
+    <code>new Path2D(serializePath(…))</code> — the library's own SVG serializer runs on
+    each frame, so the demos double as a round-trip test of the I/O layer.
+  </p>
+  <p class="sub">Run locally with <code>npm run examples</code>, then open this page.</p>
+</section>
+
+<div class="cards" id="cards"></div>
+
+<script type="module">
+  import {
+    vec2, path, subpath, line, cubic, arc,
+    serializePath, pathBoundingBox,
+    stroke, booleanPath, spiroToPath,
+  } from '../src/index.js';
+
+  // Each thumbnail is built from the library and rendered as inline SVG via serializePath.
+  function thumbSvg(pth, { stroke: strokeColor = '#3b6ef5', fill = 'none', rule = 'nonzero', width = 4 } = {}) {
+    const b = pathBoundingBox(pth);
+    const pad = Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.12 + 6;
+    const vb = `${b.minX - pad} ${b.minY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
+    return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">
+      <path d="${serializePath(pth)}" fill="${fill}" fill-rule="${rule}" stroke="${strokeColor}" stroke-width="${width}"
+            stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+    </svg>`;
+  }
+  function safeThumb(fn) {
+    try {
+      return fn();
+    } catch {
+      return '';
+    }
+  }
+
+  const playgroundPath = path([
+    subpath([
+      cubic(vec2(40, 160), vec2(70, 40), vec2(170, 40), vec2(200, 150)),
+      arc(vec2(200, 150), vec2(300, 160), 70, 55, 0, false, true),
+    ], { closed: false }),
+  ]);
+  const strokeBase = path([subpath([line(vec2(20, 80), vec2(90, 20)), cubic(vec2(90, 20), vec2(140, 20), vec2(150, 120), vec2(220, 70))], { closed: false })]);
+  const blob = path([subpath([cubic(vec2(20, 60), vec2(20, 20), vec2(80, 20), vec2(90, 55)), cubic(vec2(90, 55), vec2(100, 95), vec2(40, 100), vec2(20, 60))], { closed: true })]);
+  const circ = path([subpath([arc(vec2(140, 60), vec2(60, 60), 40, 40, 0, false, true), arc(vec2(60, 60), vec2(140, 60), 40, 40, 0, false, true)], { closed: true })]);
+  const spiroContour = { closed: true, points: [{ x: 30, y: 70, type: 'g4' }, { x: 70, y: 20, type: 'g4' }, { x: 120, y: 55, type: 'corner' }, { x: 80, y: 110, type: 'g4' }] };
+  const star = (() => {
+    const pts = [];
+    for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + (k * 4 * Math.PI) / 5; pts.push(vec2(60 + 50 * Math.cos(a), 60 + 50 * Math.sin(a))); }
+    return path([subpath(pts.map((p, i) => line(p, pts[(i + 1) % 5])), { closed: true })]);
+  })();
+
+  const demos = [
+    {
+      href: 'playground.html', title: 'Playground', live: true,
+      desc: 'Editable path with cubic handles and an arc. Overlays: bounding box, arc-length samples with tangents & normals, arc center, adaptive flatten, and a live nearest-point-to-cursor witness. Two-way SVG d-string field.',
+      thumb: thumbSvg(playgroundPath),
+    },
+    {
+      href: 'offset-stroke.html', title: 'Offset & stroke', live: true,
+      desc: 'Offset a path by ±d and build a stroke outline with caps, joins and miter limit. Base normals as construction; trim the outline with simplify().',
+      thumb: safeThumb(() => thumbSvg(stroke(strokeBase, { width: 26, cap: 'round', join: 'round' }), { fill: 'rgba(59,110,245,0.14)', width: 2 })),
+    },
+    {
+      href: 'booleans.html', title: 'Boolean ops', live: true,
+      desc: 'Union / intersection / difference / xor of a draggable blob and a circle, with input outlines shown as construction and a subpath/segment readout.',
+      thumb: safeThumb(() => thumbSvg(booleanPath(blob, circ, 'union'), { fill: 'rgba(59,110,245,0.14)', width: 2 })),
+    },
+    {
+      href: 'spiro.html', title: 'Spiro splines', live: true,
+      desc: 'Draggable spiro knots with per-type glyphs, add/remove, open/closed toggle, emitted-Bézier handles, and fit-from-d-string via pathToSpiro.',
+      thumb: safeThumb(() => thumbSvg(spiroToPath(spiroContour, {}))),
+    },
+    {
+      href: 'raster.html', title: 'Rasterizer', live: true,
+      desc: 'Magnified coverage grid over an editable pentagram, analytic / supersample / hybrid modes, nonzero vs even-odd fill rules.',
+      thumb: thumbSvg(star, { fill: 'rgba(59,110,245,0.14)', rule: 'evenodd', width: 2 }),
+    },
+  ];
+
+  const root = document.getElementById('cards');
+  for (const d of demos) {
+    const card = document.createElement('a');
+    card.className = 'card' + (d.live ? '' : ' soon');
+    if (d.live) card.href = d.href;
+    card.innerHTML = `
+      <div class="thumb">${d.thumb || ''}</div>
+      ${d.live ? '' : '<span class="tag">coming soon</span>'}
+      <h3>${d.title}</h3>
+      <p>${d.desc}</p>`;
+    root.append(card);
+  }
+</script>

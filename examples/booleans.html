@@ -1,0 +1,174 @@
+<title>Boolean ops — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Boolean ops</h1>
+  <span class="sub">union · intersection · difference · xor of two shapes</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { vec2, path, subpath, cubic, arc, booleanPath } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawHandleGuides, drawHandles } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { extractHandles, setHandle } from './common/handles.js';
+  import { boundsOfPoints, dist } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+
+  // Shape A: an editable closed cubic blob. Shape B: a parametric circle (center + radius).
+  const state = { a: null, aHandles: [], aMeta: [], b: { cx: 240, cy: 150, r: 72 } };
+
+  function initialBlob() {
+    const A0 = vec2(80, 120), A1 = vec2(160, 55), A2 = vec2(245, 120), A3 = vec2(160, 195);
+    return path([
+      subpath([
+        cubic(A0, vec2(90, 80), vec2(120, 55), A1),
+        cubic(A1, vec2(205, 55), vec2(245, 80), A2),
+        cubic(A2, vec2(245, 165), vec2(205, 195), A3),
+        cubic(A3, vec2(120, 195), vec2(80, 165), A0),
+      ], { closed: true }),
+    ]);
+  }
+  function circlePath(b) {
+    // Two 180° arcs — a clean closed circle in true arc segments.
+    return path([
+      subpath([
+        arc(vec2(b.cx + b.r, b.cy), vec2(b.cx - b.r, b.cy), b.r, b.r, 0, false, true),
+        arc(vec2(b.cx - b.r, b.cy), vec2(b.cx + b.r, b.cy), b.r, b.r, 0, false, true),
+      ], { closed: true }),
+    ]);
+  }
+
+  function rebuildA(p) {
+    state.a = p;
+    const ex = extractHandles(p);
+    state.aHandles = ex.handles;
+    state.aMeta = ex.segMeta;
+  }
+
+  // Combined handle list for dragging: [ ...A handles, B center, B radius-point ].
+  function allHandles() {
+    return [...state.aHandles, { x: state.b.cx, y: state.b.cy, tag: 'bcenter' }, { x: state.b.cx + state.b.r, y: state.b.cy, tag: 'bradius' }];
+  }
+  function onDrag(i, world) {
+    if (i < state.aHandles.length) {
+      setHandle(state.aHandles[i], world.x, world.y);
+    } else if (i === state.aHandles.length) {
+      state.b.cx = world.x;
+      state.b.cy = world.y;
+    } else {
+      state.b.r = Math.max(8, dist(world, { x: state.b.cx, y: state.b.cy }));
+    }
+    stage.render();
+  }
+
+  function bounds() {
+    const pts = [
+      ...state.aHandles,
+      { x: state.b.cx - state.b.r, y: state.b.cy - state.b.r },
+      { x: state.b.cx + state.b.r, y: state.b.cy + state.b.r },
+    ];
+    return boundsOfPoints(pts) || { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Operation' },
+      {
+        type: 'select', id: 'op', label: 'op',
+        options: [
+          { value: 'union', label: 'union (A ∪ B)' },
+          { value: 'intersect', label: 'intersection (A ∩ B)' },
+          { value: 'difference', label: 'difference (A − B)' },
+          { value: 'xor', label: 'xor (A ⊕ B)' },
+        ],
+        value: 'union',
+      },
+      { type: 'group', label: 'Display' },
+      { type: 'toggle', id: 'inputs', label: 'Show input outlines', value: true },
+      { type: 'toggle', id: 'fill', label: 'Fill result', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset shapes' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  const stage = makeStage(canvas, draw);
+  stage.onResize = () => stage.fitTo(bounds());
+
+  function onControl(id) {
+    if (id === 'reset') {
+      rebuildA(initialBlob());
+      state.b = { cx: 240, cy: 150, r: 72 };
+      stage.fitTo(bounds());
+    }
+    stage.render();
+  }
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: allHandles,
+    onDrag,
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  function draw(ctx, v, dims) {
+    clear(ctx, dims);
+    drawGrid(ctx, v, dims, 25);
+
+    const b = circlePath(state.b);
+
+    // Result.
+    let readout;
+    if (panel.get('fill')) {
+      try {
+        const res = booleanPath(state.a, b, panel.get('op'));
+        const nSub = res.subpaths.length;
+        const nSeg = res.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
+        drawPath(ctx, v, res, { fill: palette.primarySoft, stroke: palette.primary, width: 2, fillRule: res.fillRule || 'nonzero' });
+        readout = `result: ${nSub} subpath${nSub === 1 ? '' : 's'}, ${nSeg} segments`;
+      } catch (err) {
+        readout = 'result error: ' + err.message;
+      }
+    } else {
+      readout = 'result fill off';
+    }
+
+    // Input outlines (construction).
+    if (panel.get('inputs')) {
+      drawPath(ctx, v, state.a, { stroke: palette.ink, width: 1.5, dash: [6, 4] });
+      drawPath(ctx, v, b, { stroke: palette.secondary, width: 1.5, dash: [6, 4] });
+    }
+
+    // A's editable handles.
+    drawHandleGuides(ctx, v, state.aMeta);
+    const active = drag.dragging >= 0 ? drag.dragging : drag.hovered;
+    drawHandles(ctx, v, state.aHandles, active < state.aHandles.length ? active : -1);
+
+    // B's center + radius handles.
+    const cs = v.toScreen({ x: state.b.cx, y: state.b.cy });
+    const rs = v.toScreen({ x: state.b.cx + state.b.r, y: state.b.cy });
+    drawDot(ctx, cs, { r: 5, fill: active === state.aHandles.length ? palette.secondary : '#fff', stroke: palette.secondary, width: 2 });
+    drawDot(ctx, rs, { r: 5, fill: active === state.aHandles.length + 1 ? palette.secondary : '#fff', stroke: palette.secondary, width: 2 });
+
+    panel.setReadout('info', readout);
+  }
+
+  rebuildA(initialBlob());
+  stage.fitTo(bounds());
+  stage.render();
+</script>

@@ -1,0 +1,310 @@
+/* examples/common/demo.css — shared styling for the interactive demos.
+   Light theme, tuned to the render.js palette. Layout: a header bar, a canvas stage that
+   grows to fill, and a fixed-width control panel that stacks below on narrow screens. */
+
+:root {
+  --bg: #fbfbfd;
+  --panel: #ffffff;
+  --border: #e3e6ec;
+  --ink: #20222b;
+  --muted: #6b7280;
+  --primary: #3b6ef5;
+  --secondary: #e8823c;
+  --accent-soft: #eef2fe;
+  --danger: #e0407a;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header.demo-header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+header.demo-header h1 {
+  font-size: 1.05rem;
+  margin: 0;
+  font-weight: 650;
+}
+header.demo-header .sub {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+header.demo-header a.home {
+  margin-left: auto;
+  color: var(--primary);
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+header.demo-header a.home:hover {
+  text-decoration: underline;
+}
+
+main.demo-main {
+  flex: 1;
+  display: flex;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  min-height: 0;
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.canvas-frame {
+  flex: 1;
+  min-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* let pointer drags work on touch without scrolling */
+}
+
+/* Two-way d-string field */
+.dfield {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.dfield label {
+  font-size: 0.78rem;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+}
+.dfield textarea {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  resize: vertical;
+  min-height: 3.2rem;
+}
+.dfield textarea:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--primary);
+}
+.dfield.invalid textarea {
+  border-color: var(--danger);
+  outline-color: rgba(224, 64, 122, 0.18);
+}
+.dfield .status {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.dfield.invalid .status {
+  color: var(--danger);
+}
+
+/* Control panel */
+aside.panel {
+  width: 280px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 0.9rem 1rem 1.1rem;
+  align-self: flex-start;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.ui-group {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0.9rem 0 0.35rem;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px solid var(--border);
+}
+.ui-group:first-child {
+  margin-top: 0;
+}
+.ui-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+  font-size: 0.85rem;
+}
+.ui-label {
+  color: var(--ink);
+}
+.ui-check {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  cursor: pointer;
+  user-select: none;
+}
+.ui-check input {
+  accent-color: var(--primary);
+}
+.ui-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  justify-content: flex-end;
+}
+.ui-slider input[type="range"] {
+  flex: 1;
+  max-width: 120px;
+  accent-color: var(--primary);
+}
+.ui-value {
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  min-width: 2.6rem;
+  text-align: right;
+}
+.ui-select {
+  font-size: 0.85rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.ui-btn {
+  width: 100%;
+  padding: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+.ui-btn:hover {
+  border-color: var(--primary);
+}
+.ui-readout-row {
+  align-items: flex-start;
+}
+.ui-readout {
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-align: right;
+  white-space: pre-line;
+}
+
+@media (max-width: 720px) {
+  main.demo-main {
+    flex-direction: column;
+  }
+  aside.panel {
+    width: 100%;
+  }
+}
+
+/* ---- Landing page (index.html) ---- */
+.lead {
+  padding: 1.5rem 1.5rem 0;
+  max-width: 60rem;
+}
+.lead h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.4rem;
+}
+.lead p {
+  color: var(--muted);
+  margin: 0.2rem 0;
+  line-height: 1.5;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 2rem;
+}
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 1rem;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.card:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+.card.soon {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.card .thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.card .thumb svg {
+  width: 100%;
+  height: 100%;
+}
+.card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.card p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.card .tag {
+  align-self: flex-start;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--secondary);
+  background: rgba(232, 130, 60, 0.1);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+}

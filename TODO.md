@@ -121,7 +121,48 @@ tolerance-based, never exact — tests assert shape deviation within chosen tole
 - [x] E5: index exports + spiro layering smoke test + corpus spiro cases
       (tolerance-based region/deviation observables) + DESIGN/REFERENCE/CHANGELOG
 
+## Examples — interactive demos (started 2026-07-20, per user)
+Goal: discoverable, real-time demos — draggable handles on control points, live
+geometry reaction, toggleable overlays (normals, tangents, miter apexes, arc
+centers; construction lines dashed in the secondary accent color). HTML + canvas
+(`Path2D(serializePath(...))` — showcases SVG I/O), no build step.
+- [x] X1: scaffolding — `examples/serve.js` (tiny static server, `npm run examples`),
+      shared kit `examples/common/` (render.js: palette/paths/dots/arrows/dashes;
+      drag.js: pointer handles + hover; ui.js: declarative control panel;
+      geom.js: pure node-importable helpers) + smoke test for the pure parts
+      (`tests/examples.test.js`, 6 cases). Server is root-scoped with URL-parser
+      traversal defense; no build step (browser imports `../../src/index.js` directly).
+- [x] X2: `index.html` + demo 1 `playground.html` — editable path (anchors + cubic
+      handles + arc), overlays: bbox, samples w/ normals+tangents, arc center,
+      flatten; live nearest-point-to-cursor witness; two-way d-string field
+      (parsePath/serializePath round-trip). Also `common/demo.css` (shared styling);
+      path-derived handle model (extractHandles) so any parsed `d` edits cleanly;
+      live arc rx/ry/rotation/flag controls; landing page with serializePath-generated
+      SVG thumbnail. Verified in Chrome: no console errors, live drag, d-string
+      re-parse (valid + invalid), arc-slider sync. (In X3 the handle-extraction logic
+      was lifted to `common/handles.js` and unit-tested; playground now imports it.)
+- [x] X3: demo 2 `offset-stroke.html` — draggable base path; offset ±d, stroke
+      outline w/ width/cap/join/miterLimit; base normals as construction; "trim with
+      simplify()" toggle. Also extracted `common/handles.js` (path-derived handle
+      model, unit-tested) + `common/stage.js` (canvas/view/resize lifecycle) +
+      `render.drawHandles`/`drawHandleGuides` helpers, reused by X3–X6.
+- [x] X4: demo 3 `booleans.html` — editable cubic blob A + parametric circle B
+      (center+radius handles), op selector (union/intersect/difference/xor), filled
+      result, input outlines as construction, subpath/segment readout. All four ops
+      verified in Chrome (xor → 2 subpaths).
+- [x] X5: demo 4 `spiro.html` — draggable typed knots (per-type glyphs), type
+      editing, add/remove knots, open/closed toggle, emitted-Bézier construction
+      handles, live emitted d-string + "fit from d" (pathToSpiro round-trip).
+- [x] X6: demo 5 `raster.html` — magnified coverage grid over an editable pentagram,
+      mode select (analytic/supersample/hybrid), nonzero vs even-odd (hollow center)
+      fill rules, resolution + samples sliders. World→device→screen composed to one view.
+- [x] X7: verified every page in Chrome (console clean, live drag, op/fill-rule/
+      d-string round-trips, all 5 landing thumbnails) + README examples section +
+      CHANGELOG + commit. Bug found & fixed during verification: the four new demo
+      files were missing their closing `</script>` tag (browser kept the script in
+      the DOM but never executed it — silent blank page).
+
 ---
-_Phases 0–8 complete (F0–F6 + F9 spiro) — 318 tests passing (`npm test`).
-Next: interactive/graphical example apps (separate sessions) to exercise the API
-surface, then F7 nearest path-to-path, F8 fill-between (brief §10)._
+_Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
+Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
+Next: F7 nearest path-to-path, F8 fill-between (brief §10)._

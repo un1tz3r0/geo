@@ -11,7 +11,8 @@
     "src"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "examples": "node examples/serve.js"
   },
   "keywords": [
     "geometry",

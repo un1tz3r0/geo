@@ -5,6 +5,55 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-20
 
 ### Added
+- **Examples X1 — interactive-demo scaffolding (`examples/`):**
+  - `examples/serve.js` — zero-dependency static server rooted at the project
+    (so browser pages can `import` straight from `../../src`, no build step);
+    correct JS/HTML/CSS/JSON MIME types, root-containment guard on top of the
+    WHATWG-URL parser's own `..` clamping. Wired as `npm run examples`.
+  - Shared demo kit `examples/common/`: `geom.js` (pure, DOM-free world↔screen
+    view math, `fitView`, `hitTest`, scalar helpers — unit-tested),
+    `render.js` (palette + canvas drawing: world-space paths via
+    `Path2D(serializePath(...))`, screen-space dots/handles/arrows/dashed
+    construction lines/text), `drag.js` (pointer handle drag + hover controller),
+    `ui.js` (declarative toggle/slider/select/button/readout control panel).
+  - `tests/examples.test.js` — 6 smoke cases over the pure `geom.js` helpers.
+- **Examples X2 — landing page + playground demo:**
+  - `examples/index.html` — demo gallery; the playground card's thumbnail is a live
+    inline `<svg>` built from `serializePath(...)` (SVG I/O shown on the landing
+    page itself). Not-yet-built demos shown as disabled "coming soon" cards.
+  - `examples/playground.html` — editable path (cubic handles + an elliptical arc)
+    with a path-derived handle model, so a freshly parsed `d`-string edits cleanly
+    (shared anchors move both neighbours). Overlays: reference grid, bounding box,
+    adaptive flatten, arc center + radii, arc-length samples with tangent/normal
+    arrows, and a live nearest-point-to-cursor witness. Live arc rx/ry/rotation/
+    large-arc/sweep controls, and a two-way SVG `d` field (edit + blur re-parses,
+    invalid input flagged, arc controls re-sync). Verified in Chrome (clean console,
+    live drag, round-trip).
+  - `examples/common/demo.css` — shared demo styling (header, canvas stage, control
+    panel styling the `ui-*` classes, `d`-string field, landing-page cards).
+  - `examples/serve.js` — `/` now 302-redirects to `/examples/` and directory
+    requests resolve to `index.html`, so demo pages load at a `/examples/` base URL
+    where their relative asset paths resolve; graceful `EADDRINUSE`/SIGINT handling.
+- **Examples X3–X7 — four more demos + shared kit growth:**
+  - `examples/offset-stroke.html` — draggable base path; live `offsetPath(±d)` and a
+    filled `stroke()` outline (width / cap / join / miterLimit), base normals as
+    construction, and a "trim with `simplify()`" toggle.
+  - `examples/booleans.html` — an editable cubic blob and a parametric circle
+    (center + radius handles); union / intersection / difference / xor with the
+    filled result, input outlines as construction, and a subpath/segment readout.
+  - `examples/spiro.html` — draggable spiro knots with per-type glyphs (g4 circle,
+    g2 diamond, corner square, brackets), type editing, add/remove knots, open/closed
+    toggle, emitted-Bézier construction handles, a live emitted `d`-string, and
+    "fit from d" (`pathToSpiro`) to reload knots from an edited path.
+  - `examples/raster.html` — a magnified coverage grid over an editable pentagram,
+    analytic / supersample / hybrid modes, nonzero vs even-odd fill rules (even-odd
+    leaves the pentagram centre hollow), resolution and samples controls.
+  - Shared kit additions used across the demos: `common/handles.js` (the path-derived
+    editable-handle model, now unit-tested and imported by the playground too),
+    `common/stage.js` (canvas + view + resize lifecycle), and
+    `render.drawHandles` / `render.drawHandleGuides`.
+  - Landing page now links all five demos with live `serializePath`-generated SVG
+    thumbnails. `tests/examples.test.js` grew to 10 cases (handle-model coverage).
 - **Phase 8 — F9 spiro ↔ SVG (`src/spiro/`; moved ahead of F7/F8 per user):**
   - `spiroToPath(contours, opts)` — FontForge-style spiro splines to Bézier
     paths: full knot set (corner/g4/g2/left/right/anchor+handle, long names or

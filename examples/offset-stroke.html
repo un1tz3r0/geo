@@ -1,0 +1,156 @@
+<title>Offset &amp; stroke — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Offset &amp; stroke</h1>
+  <span class="sub">offsetPath(±d) · stroke(width, cap, join) · simplify()</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import {
+    vec2, path, subpath, line, cubic,
+    offsetPath, stroke, simplify, samplePath,
+  } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawArrow, drawHandleGuides, drawHandles } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { extractHandles, setHandle } from './common/handles.js';
+  import { boundsOfPoints } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+
+  const state = { pth: null, handles: [], segMeta: [] };
+
+  function initialPath() {
+    return path([
+      subpath([
+        line(vec2(40, 130), vec2(120, 60)),
+        cubic(vec2(120, 60), vec2(180, 40), vec2(210, 170), vec2(280, 120)),
+        line(vec2(280, 120), vec2(340, 150)),
+      ], { closed: false }),
+    ]);
+  }
+  function rebuild(pth) {
+    state.pth = pth;
+    const ex = extractHandles(pth);
+    state.handles = ex.handles;
+    state.segMeta = ex.segMeta;
+  }
+  function bounds() {
+    // Include the offset envelope so nothing clips as d grows.
+    const b = boundsOfPoints(state.handles) || { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+    const d = Math.max(Math.abs(panel.get('d')), panel.get('width') / 2) + 20;
+    return { minX: b.minX - d, minY: b.minY - d, maxX: b.maxX + d, maxY: b.maxY + d };
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Stroke outline' },
+      { type: 'toggle', id: 'showStroke', label: 'Show stroke', value: true },
+      { type: 'slider', id: 'width', label: 'width', min: 2, max: 80, step: 1, value: 28 },
+      { type: 'select', id: 'cap', label: 'cap', options: ['butt', 'round', 'square'], value: 'round' },
+      { type: 'select', id: 'join', label: 'join', options: ['miter', 'round', 'bevel'], value: 'miter' },
+      { type: 'slider', id: 'miter', label: 'miterLimit', min: 1, max: 12, step: 0.5, value: 4 },
+      { type: 'toggle', id: 'trim', label: 'trim with simplify()', value: false },
+      { type: 'group', label: 'Offset' },
+      { type: 'toggle', id: 'showOffset', label: 'Show offsets ±d', value: true },
+      { type: 'slider', id: 'd', label: 'd', min: 4, max: 60, step: 1, value: 22 },
+      { type: 'group', label: 'Construction' },
+      { type: 'toggle', id: 'normals', label: 'Base normals', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset path' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  const stage = makeStage(canvas, draw);
+  stage.onResize = () => stage.fitTo(bounds());
+
+  function onControl(id) {
+    if (id === 'reset') {
+      rebuild(initialPath());
+      stage.fitTo(bounds());
+    }
+    stage.render();
+  }
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: () => state.handles,
+    onDrag(i, world) {
+      setHandle(state.handles[i], world.x, world.y);
+      stage.render();
+    },
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  const ARROW_PX = 20;
+
+  function draw(ctx, v, dims) {
+    clear(ctx, dims);
+    drawGrid(ctx, v, dims, 25);
+
+    // Offsets ±d (dashed).
+    if (panel.get('showOffset')) {
+      const d = panel.get('d');
+      const jo = { join: panel.get('join'), miterLimit: panel.get('miter') };
+      try {
+        drawPath(ctx, v, offsetPath(state.pth, d, jo), { stroke: palette.primary, width: 1.8, dash: [7, 4] });
+      } catch { /* degenerate offset */ }
+      try {
+        drawPath(ctx, v, offsetPath(state.pth, -d, jo), { stroke: palette.secondary, width: 1.8, dash: [7, 4] });
+      } catch { /* degenerate offset */ }
+    }
+
+    // Stroke outline (filled), optionally trimmed with simplify().
+    let strokeSegs = 0;
+    if (panel.get('showStroke')) {
+      try {
+        let outline = stroke(state.pth, {
+          width: panel.get('width'),
+          cap: panel.get('cap'),
+          join: panel.get('join'),
+          miterLimit: panel.get('miter'),
+        });
+        if (panel.get('trim')) outline = simplify(outline);
+        strokeSegs = outline.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
+        drawPath(ctx, v, outline, { fill: palette.primarySoft, stroke: palette.primary, width: 1.5, fillRule: 'nonzero' });
+      } catch { /* invalid stroke (e.g. width 0) */ }
+    }
+
+    // Base path.
+    drawPath(ctx, v, state.pth, { stroke: palette.ink, width: 2.5 });
+
+    // Base normals.
+    if (panel.get('normals')) {
+      for (const s of samplePath(state.pth, { count: 16 })) {
+        if (!s.normal) continue;
+        const sp = v.toScreen(s.point);
+        drawArrow(ctx, sp, { x: sp.x + s.normal.x * ARROW_PX, y: sp.y + s.normal.y * ARROW_PX }, { color: palette.secondary, width: 1.2, head: 6 });
+      }
+    }
+
+    drawHandleGuides(ctx, v, state.segMeta);
+    drawHandles(ctx, v, state.handles, drag.dragging >= 0 ? drag.dragging : drag.hovered);
+
+    const baseSegs = state.pth.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
+    panel.setReadout('info', `base ${baseSegs} seg\nstroke ${strokeSegs} seg${panel.get('trim') ? ' (trimmed)' : ''}`);
+  }
+
+  rebuild(initialPath());
+  stage.fitTo(bounds());
+  stage.render();
+</script>

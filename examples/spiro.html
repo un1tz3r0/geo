@@ -1,0 +1,250 @@
+<title>Spiro splines — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Spiro splines</h1>
+  <span class="sub">typed knots · spiroToPath · fit from d (pathToSpiro)</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+    <div class="dfield" id="dfield">
+      <label>
+        <span>Emitted SVG <code>d</code> (spiroToPath) — edit then “Fit from d”</span>
+        <span class="status" id="dstatus">updates as you drag</span>
+      </label>
+      <textarea id="dinput" spellcheck="false" rows="2"></textarea>
+    </div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { vec2, spiroToPath, pathToSpiro, serializePath, parsePath } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawLine, drawText } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { boundsOfPoints, hitTest, dist } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+  const dinput = document.getElementById('dinput');
+  const dfield = document.getElementById('dfield');
+  const dstatus = document.getElementById('dstatus');
+
+  const TYPE_OPTS = [
+    { value: 'g4', label: 'g4 — curvature-cont. (o)' },
+    { value: 'g2', label: 'g2 — tangent-cont. (c)' },
+    { value: 'corner', label: 'corner (v)' },
+    { value: 'left', label: 'left bracket ([)' },
+    { value: 'right', label: 'right bracket (])' },
+  ];
+  const GLYPH = { g4: 'circle', g2: 'diamond', corner: 'square', left: 'tri-left', right: 'tri-right', anchor: 'disc', handle: 'dot' };
+
+  const state = { contour: null, selected: 0 };
+
+  function initialContour() {
+    return {
+      closed: true,
+      points: [
+        { x: 90, y: 150, type: 'g4' },
+        { x: 150, y: 65, type: 'g4' },
+        { x: 235, y: 110, type: 'corner' },
+        { x: 250, y: 195, type: 'g4' },
+        { x: 130, y: 210, type: 'g4' },
+      ],
+    };
+  }
+
+  function bounds() {
+    return boundsOfPoints(state.contour.points) || { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Contour' },
+      { type: 'toggle', id: 'closed', label: 'Closed', value: true },
+      { type: 'group', label: 'Selected knot' },
+      { type: 'select', id: 'type', label: 'type', options: TYPE_OPTS, value: 'g4' },
+      { type: 'button', id: 'add', label: 'Add knot after selected' },
+      { type: 'button', id: 'remove', label: 'Remove selected knot' },
+      { type: 'group', label: 'Display' },
+      { type: 'toggle', id: 'beziers', label: 'Emitted Bézier handles', value: true },
+      { type: 'group', label: 'Round-trip' },
+      { type: 'button', id: 'fit', label: 'Fit knots from d' },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  const stage = makeStage(canvas, draw);
+  stage.onResize = () => stage.fitTo(bounds());
+
+  function syncTypeControl() {
+    const p = state.contour.points[state.selected];
+    if (p) panel.set('type', p.type);
+  }
+
+  function onControl(id) {
+    const pts = state.contour.points;
+    if (id === 'closed') {
+      state.contour.closed = panel.get('closed');
+    } else if (id === 'type') {
+      if (pts[state.selected]) pts[state.selected].type = panel.get('type');
+    } else if (id === 'add') {
+      const i = state.selected;
+      const next = pts[(i + 1) % pts.length];
+      const cur = pts[i] || pts[0];
+      pts.splice(i + 1, 0, { x: (cur.x + next.x) / 2, y: (cur.y + next.y) / 2, type: 'g4' });
+      state.selected = i + 1;
+      syncTypeControl();
+    } else if (id === 'remove') {
+      if (pts.length > 2) {
+        pts.splice(state.selected, 1);
+        state.selected = Math.min(state.selected, pts.length - 1);
+        syncTypeControl();
+      }
+    } else if (id === 'fit') {
+      applyFit();
+      return;
+    } else if (id === 'reset') {
+      state.contour = initialContour();
+      state.selected = 0;
+      panel.set('closed', true);
+      syncTypeControl();
+      stage.fitTo(bounds());
+    }
+    stage.render();
+  }
+
+  function applyFit() {
+    try {
+      const parsed = parsePath(dinput.value.trim());
+      const contours = pathToSpiro(parsed, {});
+      if (!contours.length || !contours[0].points.length) throw new Error('no contour fitted');
+      state.contour = { points: contours[0].points.map((p) => ({ x: p.x, y: p.y, type: p.type })), closed: contours[0].closed };
+      state.selected = 0;
+      panel.set('closed', state.contour.closed);
+      syncTypeControl();
+      dfield.classList.remove('invalid');
+      dstatus.textContent = `fitted ${state.contour.points.length} knots`;
+      stage.fitTo(bounds());
+      stage.render();
+    } catch (err) {
+      dfield.classList.add('invalid');
+      dstatus.textContent = 'fit error: ' + err.message;
+    }
+  }
+
+  // Selection: pick the knot under the pointer on press (alongside dragging it).
+  canvas.addEventListener('pointerdown', (ev) => {
+    const scr = state.contour.points.map((p) => stage.view.toScreen(p));
+    const i = hitTest(scr, stage.localPoint(ev), 12);
+    if (i >= 0 && i !== state.selected) {
+      state.selected = i;
+      syncTypeControl();
+      stage.render();
+    }
+  });
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: () => state.contour.points,
+    onDrag(i, world) {
+      state.contour.points[i].x = world.x;
+      state.contour.points[i].y = world.y;
+      stage.render();
+    },
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  // ---- knot glyphs -------------------------------------------------------
+  function drawKnot(ctx, sp, type, selected) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const r = 6;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = selected ? palette.primary : palette.ink;
+    ctx.fillStyle = selected ? palette.primary : '#fff';
+    ctx.beginPath();
+    switch (GLYPH[type]) {
+      case 'square':
+        ctx.rect(sp.x - r, sp.y - r, 2 * r, 2 * r);
+        break;
+      case 'diamond':
+        ctx.moveTo(sp.x, sp.y - r - 1); ctx.lineTo(sp.x + r + 1, sp.y); ctx.lineTo(sp.x, sp.y + r + 1); ctx.lineTo(sp.x - r - 1, sp.y); ctx.closePath();
+        break;
+      case 'tri-left':
+        ctx.moveTo(sp.x - r, sp.y); ctx.lineTo(sp.x + r, sp.y - r); ctx.lineTo(sp.x + r, sp.y + r); ctx.closePath();
+        break;
+      case 'tri-right':
+        ctx.moveTo(sp.x + r, sp.y); ctx.lineTo(sp.x - r, sp.y - r); ctx.lineTo(sp.x - r, sp.y + r); ctx.closePath();
+        break;
+      case 'disc':
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2); ctx.fillStyle = selected ? palette.primary : palette.ink;
+        break;
+      case 'dot':
+        ctx.arc(sp.x, sp.y, r - 2, 0, Math.PI * 2);
+        break;
+      default: // circle (g4)
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // ---- render ------------------------------------------------------------
+  function draw(ctx, v, dims) {
+    clear(ctx, dims);
+    drawGrid(ctx, v, dims, 25);
+
+    let emitted = null;
+    let err = null;
+    try {
+      emitted = spiroToPath(state.contour, {});
+    } catch (e) {
+      err = e.message;
+    }
+
+    if (emitted) {
+      // Emitted Bézier construction handles (control points of each cubic).
+      if (panel.get('beziers')) {
+        for (const sp of emitted.subpaths) {
+          for (const seg of sp.segments) {
+            if (seg.type !== 'cubic') continue;
+            const p0 = v.toScreen(seg.p0), p1 = v.toScreen(seg.p1), p2 = v.toScreen(seg.p2), p3 = v.toScreen(seg.p3);
+            drawLine(ctx, p0, p1, { color: palette.muted, width: 1, dash: [3, 3] });
+            drawLine(ctx, p3, p2, { color: palette.muted, width: 1, dash: [3, 3] });
+            drawDot(ctx, p1, { r: 2.5, fill: palette.secondary });
+            drawDot(ctx, p2, { r: 2.5, fill: palette.secondary });
+          }
+        }
+      }
+      drawPath(ctx, v, emitted, { stroke: palette.ink, width: 2.5 });
+      if (document.activeElement !== dinput) {
+        dinput.value = serializePath(emitted);
+        if (!dfield.classList.contains('invalid')) dstatus.textContent = 'updates as you drag';
+      }
+    }
+
+    // Knots with per-type glyphs.
+    state.contour.points.forEach((p, i) => {
+      drawKnot(ctx, v.toScreen(p), p.type, i === state.selected);
+    });
+
+    const pts = state.contour.points;
+    const selType = pts[state.selected] ? pts[state.selected].type : '—';
+    panel.setReadout('info', (err ? 'solve error: ' + err + '\n' : '') + `${pts.length} knots, ${state.contour.closed ? 'closed' : 'open'}\nselected #${state.selected} (${selType})`);
+  }
+
+  state.contour = initialContour();
+  syncTypeControl();
+  stage.fitTo(bounds());
+  stage.render();
+</script>

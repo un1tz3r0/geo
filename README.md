@@ -58,6 +58,30 @@ serializePath(union(a, b)); // one clean 8-segment outline, fillRule 'nonzero'
 const outline = simplify(stroke(parsePath('M0 0 L10 0 L10 10'), { width: 2, join: 'round' }));
 ```
 
+## Examples
+
+Interactive, zero-build demos live in [`examples/`](examples/). They import the library
+straight from `src/` and draw every path with `new Path2D(serializePath(...))`, so the
+demos double as a live round-trip of the SVG I/O layer.
+
+```bash
+npm run examples   # serves the project and prints a localhost URL
+```
+
+Then open the printed URL for the demo gallery:
+
+- **Playground** — editable path (cubic handles + arc); overlays for bounding box,
+  arc-length samples with tangents/normals, arc center, adaptive flatten, and a live
+  nearest-point-to-cursor witness; a two-way SVG `d`-string field.
+- **Offset & stroke** — `offsetPath(±d)` and a filled `stroke()` outline
+  (width / cap / join / miterLimit), with a `simplify()` trim toggle.
+- **Boolean ops** — union / intersection / difference / xor of a draggable blob and a
+  circle.
+- **Spiro splines** — typed, draggable spiro knots → `spiroToPath`, plus "fit from d"
+  (`pathToSpiro`).
+- **Rasterizer** — a magnified coverage grid over an editable pentagram; analytic /
+  supersample / hybrid modes and nonzero vs even-odd fill rules.
+
 ## Testing
 
 ```bash

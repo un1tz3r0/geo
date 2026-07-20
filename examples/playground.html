@@ -1,0 +1,328 @@
+<title>Playground — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Playground</h1>
+  <span class="sub">editable path · kernel overlays · live <code>d</code>-string</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+    <div class="dfield" id="dfield">
+      <label>
+        <span>SVG path <code>d</code> — edit and blur to re-parse</span>
+        <span class="status" id="dstatus">round-trips live</span>
+      </label>
+      <textarea id="dinput" spellcheck="false" rows="2"></textarea>
+    </div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import {
+    vec2, path, subpath, cubic, arc,
+    serializePath, parsePath,
+    pathBoundingBox, samplePath, nearestPointToPath, flatten, arcCenter,
+  } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawHandle, drawConstruction, drawLine, drawArrow, drawText } from './common/render.js';
+  import { makeView, fitView, boundsOfPoints } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+  import { extractHandles, setHandle } from './common/handles.js';
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const dinput = document.getElementById('dinput');
+  const dfield = document.getElementById('dfield');
+  const dstatus = document.getElementById('dstatus');
+
+  // ---- editable model ----------------------------------------------------
+  // The Path object is the source of truth; handles are derived from its segments (see
+  // common/handles.js) so a freshly parsed `d`-string edits cleanly.
+
+  // ---- state -------------------------------------------------------------
+  const state = {
+    pth: null,
+    handles: [],
+    segMeta: [],
+    view: makeView(),
+    cursor: null, // world-space pointer position for the nearest-point witness
+  };
+
+  function initialPath() {
+    return path([
+      subpath([
+        cubic(vec2(40, 160), vec2(70, 40), vec2(170, 40), vec2(200, 150)),
+        arc(vec2(200, 150), vec2(300, 160), 70, 55, 0, false, true),
+      ], { closed: false }),
+    ]);
+  }
+
+  function rebuild(pth) {
+    state.pth = pth;
+    const ex = extractHandles(pth);
+    state.handles = ex.handles;
+    state.segMeta = ex.segMeta;
+    syncArcControls();
+    syncDField();
+  }
+
+  function firstArc() {
+    for (const sp of state.pth.subpaths) for (const seg of sp.segments) if (seg.type === 'arc') return seg;
+    return null;
+  }
+
+  // ---- viewport ----------------------------------------------------------
+  function fitToPath() {
+    const b = pathBoundingBox(state.pth) || { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+    // Pad the bounds a little so control handles poking outside stay visible.
+    const pad = 0.15 * Math.max(b.maxX - b.minX, b.maxY - b.minY, 1);
+    const padded = { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+    state.view = makeView(fitView(padded, canvas.width, canvas.height, 48));
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(rect.width));
+    canvas.height = Math.max(1, Math.round(rect.height));
+    fitToPath();
+    draw();
+  }
+
+  // ---- d-string two-way --------------------------------------------------
+  function syncDField() {
+    dinput.value = serializePath(state.pth);
+    dfield.classList.remove('invalid');
+    dstatus.textContent = 'round-trips live';
+  }
+  function applyDField() {
+    const text = dinput.value.trim();
+    try {
+      const parsed = parsePath(text);
+      if (!parsed.subpaths.length || !parsed.subpaths.some((sp) => sp.segments.length)) {
+        throw new Error('empty path');
+      }
+      rebuild(parsed);
+      draw();
+    } catch (err) {
+      dfield.classList.add('invalid');
+      dstatus.textContent = 'parse error: ' + err.message;
+    }
+  }
+  dinput.addEventListener('change', applyDField);
+
+  // ---- control panel -----------------------------------------------------
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Overlays' },
+      { type: 'toggle', id: 'grid', label: 'Reference grid', value: true },
+      { type: 'toggle', id: 'bbox', label: 'Bounding box', value: true },
+      { type: 'toggle', id: 'flatten', label: 'Adaptive flatten', value: false },
+      { type: 'toggle', id: 'arccenter', label: 'Arc center + radii', value: true },
+      { type: 'toggle', id: 'nearest', label: 'Nearest point to cursor', value: true },
+      { type: 'group', label: 'Samples' },
+      { type: 'toggle', id: 'samples', label: 'Show samples', value: true },
+      { type: 'slider', id: 'count', label: 'Count', min: 2, max: 40, step: 1, value: 14 },
+      { type: 'toggle', id: 'tangents', label: 'Tangents', value: false },
+      { type: 'toggle', id: 'normals', label: 'Normals', value: true },
+      { type: 'group', label: 'Arc segment' },
+      { type: 'slider', id: 'rx', label: 'rx', min: 10, max: 160, step: 1, value: 70 },
+      { type: 'slider', id: 'ry', label: 'ry', min: 10, max: 160, step: 1, value: 55 },
+      { type: 'slider', id: 'rot', label: 'rotation°', min: 0, max: 180, step: 1, value: 0 },
+      { type: 'toggle', id: 'large', label: 'large-arc', value: false },
+      { type: 'toggle', id: 'sweep', label: 'sweep', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset path' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  function syncArcControls() {
+    const a = firstArc();
+    if (a) {
+      panel.set('rx', a.rx);
+      panel.set('ry', a.ry);
+      panel.set('rot', (a.xAxisRotation * 180) / Math.PI);
+      panel.set('large', a.largeArc);
+      panel.set('sweep', a.sweep);
+    }
+  }
+
+  function onControl(id) {
+    if (id === 'reset') {
+      rebuild(initialPath());
+      fitToPath();
+      draw();
+      return;
+    }
+    if (['rx', 'ry', 'rot', 'large', 'sweep'].includes(id)) {
+      const a = firstArc();
+      if (a) {
+        a.rx = Math.abs(panel.get('rx'));
+        a.ry = Math.abs(panel.get('ry'));
+        a.xAxisRotation = (panel.get('rot') * Math.PI) / 180;
+        a.largeArc = !!panel.get('large');
+        a.sweep = !!panel.get('sweep');
+        syncDField();
+      }
+    }
+    draw();
+  }
+
+  // ---- dragging ----------------------------------------------------------
+  const drag = makeDragController(canvas, {
+    getView: () => state.view,
+    getHandles: () => state.handles,
+    onDrag(i, world) {
+      setHandle(state.handles[i], world.x, world.y);
+      syncArcControls(); // dragging an arc endpoint can change its center; keep readouts live
+      syncDField();
+      draw();
+    },
+    onHover: () => draw(),
+    radius: 12,
+  });
+
+  // Independent pointer tracking for the nearest-point witness.
+  function localPoint(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: (ev.clientX - rect.left) * (canvas.width / rect.width), y: (ev.clientY - rect.top) * (canvas.height / rect.height) };
+  }
+  canvas.addEventListener('pointermove', (ev) => {
+    state.cursor = state.view.toWorld(localPoint(ev));
+    if (panel.get('nearest') && drag.dragging < 0) draw();
+  });
+  canvas.addEventListener('pointerleave', () => {
+    state.cursor = null;
+    draw();
+  });
+
+  // ---- rendering ---------------------------------------------------------
+  const HANDLE_R = 6;
+  const CONTROL_R = 4.5;
+  const ARROW_PX = 22;
+  const dims = () => ({ width: canvas.width, height: canvas.height });
+
+  function draw() {
+    const v = state.view;
+    clear(ctx, dims());
+    if (panel.get('grid')) drawGrid(ctx, v, dims(), 25);
+
+    // Adaptive-flatten overlay (drawn under the true curve).
+    if (panel.get('flatten')) {
+      for (const sp of state.pth.subpaths) {
+        for (const seg of sp.segments) {
+          const pts = flatten(seg).map((p) => v.toScreen(p));
+          for (let i = 1; i < pts.length; i++) drawLine(ctx, pts[i - 1], pts[i], { color: palette.secondary, width: 1, dash: [3, 3] });
+          for (const p of pts) drawDot(ctx, p, { r: 2, fill: palette.secondary });
+        }
+      }
+    }
+
+    // The path itself.
+    drawPath(ctx, v, state.pth, { stroke: palette.ink, width: 2.5 });
+
+    // Bounding box.
+    if (panel.get('bbox')) {
+      const b = pathBoundingBox(state.pth);
+      if (b) {
+        const tl = v.toScreen({ x: b.minX, y: b.minY });
+        const br = v.toScreen({ x: b.maxX, y: b.maxY });
+        drawConstruction(ctx, { x: tl.x, y: tl.y }, { x: br.x, y: tl.y });
+        drawConstruction(ctx, { x: br.x, y: tl.y }, { x: br.x, y: br.y });
+        drawConstruction(ctx, { x: br.x, y: br.y }, { x: tl.x, y: br.y });
+        drawConstruction(ctx, { x: tl.x, y: br.y }, { x: tl.x, y: tl.y });
+      }
+    }
+
+    // Arc center + radii.
+    if (panel.get('arccenter')) {
+      for (const sp of state.pth.subpaths) {
+        for (const seg of sp.segments) {
+          if (seg.type !== 'arc') continue;
+          try {
+            const c = arcCenter(seg);
+            const cs = v.toScreen({ x: c.cx, y: c.cy });
+            drawConstruction(ctx, cs, v.toScreen(seg.p0), { color: palette.primary });
+            drawConstruction(ctx, cs, v.toScreen(seg.p1), { color: palette.primary });
+            drawDot(ctx, cs, { r: 3.5, fill: palette.primary, stroke: '#fff', width: 1.5 });
+          } catch {
+            /* degenerate arc — skip */
+          }
+        }
+      }
+    }
+
+    // Samples with optional tangent / normal arrows.
+    if (panel.get('samples')) {
+      const samples = samplePath(state.pth, { count: Math.round(panel.get('count')) });
+      const showT = panel.get('tangents');
+      const showN = panel.get('normals');
+      for (const s of samples) {
+        const sp = v.toScreen(s.point);
+        if (showT && s.tangent) drawArrow(ctx, sp, { x: sp.x + s.tangent.x * ARROW_PX, y: sp.y + s.tangent.y * ARROW_PX }, { color: palette.primary });
+        if (showN && s.normal) drawArrow(ctx, sp, { x: sp.x + s.normal.x * ARROW_PX, y: sp.y + s.normal.y * ARROW_PX }, { color: palette.secondary });
+        drawDot(ctx, sp, { r: 2.6, fill: palette.witness });
+      }
+    }
+
+    // Nearest point to the cursor.
+    if (panel.get('nearest') && state.cursor && drag.dragging < 0) {
+      const near = nearestPointToPath(state.cursor, state.pth);
+      if (near) {
+        const cs = v.toScreen(state.cursor);
+        const ns = v.toScreen(near.point);
+        drawLine(ctx, cs, ns, { color: palette.witness, width: 1.5, dash: [4, 3] });
+        drawDot(ctx, ns, { r: 4, fill: palette.witness, stroke: '#fff', width: 1.5 });
+        drawDot(ctx, cs, { r: 2.5, fill: palette.muted });
+      }
+    }
+
+    // Control-handle guide lines (cubic/quad off-curve points).
+    for (const m of state.segMeta) {
+      for (const c of m.controls) {
+        const cs = v.toScreen(c.h);
+        if (c.link === 'start' || c.link === 'both') drawLine(ctx, v.toScreen(m.startH), cs, { color: palette.muted, width: 1, dash: [4, 3] });
+        if (c.link === 'end' || c.link === 'both') drawLine(ctx, v.toScreen(m.endH), cs, { color: palette.muted, width: 1, dash: [4, 3] });
+      }
+    }
+
+    // Handles (anchors filled, controls hollow), hovered/dragged highlighted.
+    const activeIdx = drag.dragging >= 0 ? drag.dragging : drag.hovered;
+    state.handles.forEach((h, i) => {
+      const sp = v.toScreen(h);
+      const active = i === activeIdx;
+      if (h.kind === 'control') {
+        drawDot(ctx, sp, { r: CONTROL_R, fill: active ? palette.muted : '#fff', stroke: palette.muted, width: 1.5 });
+      } else {
+        drawHandle(ctx, sp, { r: HANDLE_R, active });
+      }
+    });
+
+    updateReadout();
+  }
+
+  function updateReadout() {
+    const b = pathBoundingBox(state.pth);
+    const nSeg = state.pth.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
+    const lines = [];
+    if (b) lines.push(`bbox ${(b.maxX - b.minX).toFixed(1)} × ${(b.maxY - b.minY).toFixed(1)}`);
+    lines.push(`${nSeg} segment${nSeg === 1 ? '' : 's'}, ${state.handles.length} handles`);
+    if (state.cursor && panel.get('nearest')) {
+      const near = nearestPointToPath(state.cursor, state.pth);
+      if (near) lines.push(`nearest dist ${near.dist.toFixed(1)}`);
+    }
+    panel.setReadout('info', lines.join('\n'));
+  }
+
+  // ---- boot --------------------------------------------------------------
+  rebuild(initialPath());
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+</script>

@@ -1,0 +1,154 @@
+<title>Rasterizer — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Rasterizer</h1>
+  <span class="sub">magnified coverage grid · analytic / supersample / hybrid · fill rules</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { vec2, path, subpath, line, rasterize, fitTransform } from '../src/index.js';
+  import { palette, drawPath, drawHandles, clear } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { makeView } from './common/geom.js';
+  import { extractHandles, setHandle } from './common/handles.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+
+  // Fixed world region the pixel grid maps onto, so dragging vertices doesn't reframe it.
+  const REGION = { minX: 0, minY: 0, maxX: 200, maxY: 200 };
+  const state = { pth: null, handles: [], segMeta: [] };
+
+  // A pentagram {5/2}: five vertices connected two steps apart → self-intersecting, so
+  // nonzero fills the centre pentagon while even-odd leaves it hollow.
+  function pentagram(cx, cy, R) {
+    const pts = [];
+    for (let k = 0; k < 5; k++) {
+      const a = -Math.PI / 2 + (k * 4 * Math.PI) / 5;
+      pts.push(vec2(cx + R * Math.cos(a), cy + R * Math.sin(a)));
+    }
+    return path([subpath(pts.map((p, i) => line(p, pts[(i + 1) % 5])), { closed: true })]);
+  }
+
+  function rebuild(p) {
+    state.pth = p;
+    const ex = extractHandles(p);
+    state.handles = ex.handles;
+    state.segMeta = ex.segMeta;
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Grid' },
+      { type: 'slider', id: 'n', label: 'resolution', min: 8, max: 48, step: 1, value: 26 },
+      { type: 'group', label: 'Coverage' },
+      { type: 'select', id: 'mode', label: 'mode', options: ['analytic', 'supersample', 'hybrid'], value: 'analytic' },
+      { type: 'select', id: 'rule', label: 'fill rule', options: [{ value: 'nonzero', label: 'nonzero' }, { value: 'evenodd', label: 'even-odd' }], value: 'nonzero' },
+      { type: 'slider', id: 'samples', label: 'samples/axis', min: 1, max: 8, step: 1, value: 4 },
+      { type: 'group', label: 'Overlay' },
+      { type: 'toggle', id: 'outline', label: 'Path outline', value: true },
+      { type: 'toggle', id: 'gridlines', label: 'Grid lines', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset polygon' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+    ],
+    (id) => {
+      if (id === 'reset') rebuild(pentagram(100, 100, 82));
+      stage.render();
+    },
+  );
+
+  const stage = makeStage(canvas, draw);
+  // The grid maps the fixed REGION into an N×N buffer, then that buffer into the canvas;
+  // both are pure scale+translate, so their composition is a single view (set in draw()).
+  stage.onResize = () => stage.render();
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: () => state.handles,
+    onDrag(i, world) {
+      setHandle(state.handles[i], world.x, world.y);
+      stage.render();
+    },
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  function draw(ctx, _view, dims) {
+    clear(ctx, dims);
+    const N = Math.round(panel.get('n'));
+    const mode = panel.get('mode');
+    const rule = panel.get('rule');
+
+    // Device buffer transform (REGION → N×N) and its on-canvas placement.
+    const T = fitTransform(REGION, N, N, { margin: 0 });
+    const cell = Math.floor(Math.min(dims.width, dims.height) * 0.92 / N);
+    const gw = cell * N;
+    const ox = Math.round((dims.width - gw) / 2);
+    const oy = Math.round((dims.height - gw) / 2);
+
+    // Compose world→device→screen into the shared view used for outline + handles/drag.
+    stage.view = makeView({ scale: T.a * cell, tx: T.e * cell + ox, ty: T.f * cell + oy });
+
+    // Rasterize and paint the coverage grid.
+    let covered = 0;
+    let area = 0;
+    try {
+      const cov = rasterize(state.pth, {
+        width: N, height: N, mode, fillRule: rule, transform: T,
+        samples: panel.get('samples'), ySamples: panel.get('samples'),
+      });
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const a = cov.data[j * N + i];
+          if (a <= 0) continue;
+          area += a;
+          if (a > 0.001) covered++;
+          ctx.fillStyle = `rgba(59,110,245,${a.toFixed(3)})`;
+          ctx.fillRect(ox + i * cell, oy + j * cell, cell, cell);
+        }
+      }
+    } catch (err) {
+      panel.setReadout('info', 'raster error: ' + err.message);
+    }
+
+    // Grid lines.
+    if (panel.get('gridlines')) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.strokeStyle = palette.grid;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        ctx.moveTo(ox + i * cell + 0.5, oy);
+        ctx.lineTo(ox + i * cell + 0.5, oy + gw);
+        ctx.moveTo(ox, oy + i * cell + 0.5);
+        ctx.lineTo(ox + gw, oy + i * cell + 0.5);
+      }
+      ctx.stroke();
+    }
+
+    // True-geometry outline over the pixels.
+    if (panel.get('outline')) {
+      drawPath(ctx, stage.view, state.pth, { stroke: palette.ink, width: 2, fillRule: rule });
+    }
+    drawHandles(ctx, stage.view, state.handles, drag.dragging >= 0 ? drag.dragging : drag.hovered);
+
+    panel.setReadout('info', `${N}×${N} · ${mode}\n${covered} px touched\ncoverage area ≈ ${area.toFixed(1)} px²`);
+  }
+
+  rebuild(pentagram(100, 100, 82));
+  stage.render();
+</script>
