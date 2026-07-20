@@ -1,0 +1,110 @@
+[
+  {
+    "id": "raster-rect-pixel-aligned-4x4",
+    "op": "raster.coverage",
+    "input": "M1 1 L3 1 L3 3 L1 3 Z",
+    "args": { "width": 4, "height": 4, "mode": "supersample", "samples": 4 },
+    "expected": {
+      "width": 4,
+      "height": 4,
+      "data": [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0]
+    },
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-rect-half-pixel-3x3",
+    "op": "raster.coverage",
+    "input": "M0.5 0.5 L2.5 0.5 L2.5 2.5 L0.5 2.5 Z",
+    "args": { "width": 3, "height": 3, "mode": "supersample", "samples": 4 },
+    "expected": {
+      "width": 3,
+      "height": 3,
+      "data": [0.25, 0.5, 0.25, 0.5, 1, 0.5, 0.25, 0.5, 0.25]
+    },
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-nested-squares-nonzero-sum",
+    "op": "raster.coverageSum",
+    "input": "M0 0 L6 0 L6 6 L0 6 Z M2 2 L4 2 L4 4 L2 4 Z",
+    "args": { "width": 6, "height": 6, "mode": "supersample", "samples": 4, "fillRule": "nonzero" },
+    "expected": 36,
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-nested-squares-evenodd-sum",
+    "op": "raster.coverageSum",
+    "input": "M0 0 L6 0 L6 6 L0 6 Z M2 2 L4 2 L4 4 L2 4 Z",
+    "args": { "width": 6, "height": 6, "mode": "supersample", "samples": 4, "fillRule": "evenodd" },
+    "expected": 32,
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-triangle-sum-supersample8",
+    "op": "raster.coverageSum",
+    "input": "M1 7 L7 7 L4 1 Z",
+    "args": { "width": 8, "height": 8, "mode": "supersample", "samples": 8 },
+    "expected": 18,
+    "tol": 1e-6
+  },
+  {
+    "id": "raster-rect-half-pixel-3x3-analytic",
+    "op": "raster.coverage",
+    "input": "M0.5 0.5 L2.5 0.5 L2.5 2.5 L0.5 2.5 Z",
+    "args": { "width": 3, "height": 3, "mode": "analytic" },
+    "expected": {
+      "width": 3,
+      "height": 3,
+      "data": [0.25, 0.5, 0.25, 0.5, 1, 0.5, 0.25, 0.5, 0.25]
+    },
+    "tol": 1e-12
+  },
+  {
+    "id": "raster-quarter-pixel-rect-analytic",
+    "op": "raster.coverage",
+    "input": "M0.25 0.25 L1.75 0.25 L1.75 1.75 L0.25 1.75 Z",
+    "args": { "width": 2, "height": 2, "mode": "analytic" },
+    "expected": {
+      "width": 2,
+      "height": 2,
+      "data": [0.5625, 0.5625, 0.5625, 0.5625]
+    },
+    "tol": 1e-12
+  },
+  {
+    "id": "raster-triangle-sum-analytic-exact",
+    "op": "raster.coverageSum",
+    "input": "M1 1 L6 2 L2 6 Z",
+    "args": { "width": 8, "height": 8, "mode": "analytic" },
+    "expected": 12,
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-nested-evenodd-analytic-sum",
+    "op": "raster.coverageSum",
+    "input": "M0 0 L8 0 L8 8 L0 8 Z M2 2 L6 2 L6 6 L2 6 Z",
+    "args": { "width": 8, "height": 8, "mode": "analytic", "fillRule": "evenodd" },
+    "expected": 48,
+    "tol": 1e-9
+  },
+  {
+    "id": "raster-rect-half-pixel-3x3-hybrid",
+    "op": "raster.coverage",
+    "input": "M0.5 0.5 L2.5 0.5 L2.5 2.5 L0.5 2.5 Z",
+    "args": { "width": 3, "height": 3, "mode": "hybrid", "ySamples": 4 },
+    "expected": {
+      "width": 3,
+      "height": 3,
+      "data": [0.25, 0.5, 0.25, 0.5, 1, 0.5, 0.25, 0.5, 0.25]
+    },
+    "tol": 1e-12
+  },
+  {
+    "id": "raster-triangle-sum-hybrid",
+    "op": "raster.coverageSum",
+    "input": "M1 7 L7 7 L4 1 Z",
+    "args": { "width": 8, "height": 8, "mode": "hybrid", "ySamples": 8 },
+    "expected": 18,
+    "tol": 0.05
+  }
+]

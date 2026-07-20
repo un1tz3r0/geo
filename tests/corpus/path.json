@@ -1,0 +1,55 @@
+[
+  {
+    "id": "winding-arc-circle-inside",
+    "op": "path.windingAt",
+    "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
+    "args": { "q": { "x": 4, "y": 4 } },
+    "expected": -1,
+    "tol": 0
+  },
+  {
+    "id": "winding-arc-circle-outside",
+    "op": "path.windingAt",
+    "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
+    "args": { "q": { "x": 9, "y": 4 } },
+    "expected": 0,
+    "tol": 0
+  },
+  {
+    "id": "winding-quad-lens-inside",
+    "op": "path.windingAt",
+    "input": "M0 4 Q4 -4 8 4 Q4 12 0 4 Z",
+    "args": { "q": { "x": 4, "y": 4 } },
+    "expected": 1,
+    "tol": 0
+  },
+  {
+    "id": "winding-nested-squares-double",
+    "op": "path.windingAt",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M2 2 L8 2 L8 8 L2 8 Z",
+    "args": { "q": { "x": 5, "y": 5 } },
+    "expected": 2,
+    "tol": 0
+  },
+  {
+    "id": "contains-nested-nonzero-center",
+    "op": "path.contains",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M2 2 L8 2 L8 8 L2 8 Z",
+    "args": { "q": { "x": 5, "y": 5 }, "fillRule": "nonzero" },
+    "expected": true
+  },
+  {
+    "id": "contains-nested-evenodd-center-is-hole",
+    "op": "path.contains",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M2 2 L8 2 L8 8 L2 8 Z",
+    "args": { "q": { "x": 5, "y": 5 }, "fillRule": "evenodd" },
+    "expected": false
+  },
+  {
+    "id": "contains-open-subpath-implicit-close",
+    "op": "path.contains",
+    "input": "M0 0 L4 0 L2 3",
+    "args": { "q": { "x": 2, "y": 1 } },
+    "expected": true
+  }
+]

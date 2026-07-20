@@ -15,7 +15,7 @@ import * as Quad from './quad.js';
 import * as Cubic from './cubic.js';
 import * as Arc from './arc.js';
 import { normalize, perp, dist2 } from './vec2.js';
-import { FLATNESS } from './tolerance.js';
+import { FLATNESS, EPS, EPS_PARAM } from './tolerance.js';
 import { integrate } from './quadrature.js';
 
 /** @typedef {'line'|'quad'|'cubic'|'arc'} SegmentType */
@@ -219,6 +219,43 @@ export function arcLengthTo(seg, t) {
     return Math.hypot(d.x, d.y);
   };
   return integrate(speed, 0, t, 24);
+}
+
+/**
+ * Inverse arc length: the parameter t at which the arc length from the start reaches s
+ * (clamped to [0, total length]).
+ *
+ * Newton iteration on the monotone g(t) = arcLengthTo(t) − s with g'(t) = |C'(t)|,
+ * guarded by a shrinking bisection bracket: whenever the Newton step leaves the current
+ * bracket (flat speed near a cusp, or overshoot), it falls back to the bracket midpoint,
+ * so convergence is unconditional.
+ * @param {object} seg
+ * @param {number} s  target arc length from the segment start
+ * @returns {number} t ∈ [0, 1]
+ */
+export function tAtLength(seg, s) {
+  const total = arcLength(seg);
+  if (s <= 0 || total <= 0) return 0;
+  if (s >= total) return 1;
+  let lo = 0;
+  let hi = 1;
+  let t = s / total; // linear seed: exact for constant speed
+  for (let i = 0; i < 48; i++) {
+    const g = arcLengthTo(seg, t) - s;
+    if (Math.abs(g) <= EPS * Math.max(1, total)) break;
+    if (g > 0) hi = t;
+    else lo = t;
+    const d = derivativeAt(seg, t);
+    const speed = Math.hypot(d.x, d.y);
+    let tn = speed > EPS ? t - g / speed : NaN;
+    if (!(tn > lo && tn < hi)) tn = 0.5 * (lo + hi); // NaN-safe bracket fallback
+    if (Math.abs(tn - t) < EPS_PARAM) {
+      t = tn;
+      break;
+    }
+    t = tn;
+  }
+  return t;
 }
 
 // Generic nearest point: seed from flattening samples, then Newton-polish the parameter

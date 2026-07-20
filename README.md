@@ -1,14 +1,16 @@
 # @geo/paths
 
 Zero-dependency 2D path geometry for JavaScript (ES6 modules) — SVG path parsing, a curve
-kernel (Bézier + true elliptical arcs), and (in later phases) nearest-point, offset/stroke,
-boolean ops, and rasterization.
+kernel (Bézier + true elliptical arcs), exact winding/containment, anti-aliased
+rasterization, and (in later phases) nearest-point, offset/stroke, and boolean ops.
 
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: early. **Phase 0** (core value types) lands first; SVG I/O and the geometry
-> kernel follow. See [`TODO.md`](./TODO.md).
+> Status: Phases 0–5 done — core value types, SVG parse/serialize, the per-segment
+> geometry kernel, exact winding/containment, nearest-point-to-path, arc-length
+> sampling/normals, and a three-mode rasterizer (analytic reference, supersample,
+> hybrid). Next: offset/stroke-to-path, boolean ops. See [`TODO.md`](./TODO.md).
 
 ## Requirements
 

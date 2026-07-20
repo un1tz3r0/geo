@@ -24,6 +24,14 @@ export const EPS_ANGLE = 1e-9;
 export const FLATNESS = 1e-3;
 
 /**
+ * Flatness tolerance for rasterization, in *device pixels* (max chord deviation after
+ * the path→device transform). Callers convert to path space by dividing by the
+ * transform's maximum stretch factor. A quarter pixel keeps curve-flattening error
+ * well below the coverage quantization of any of the raster modes.
+ */
+export const FLATNESS_RASTER = 0.25;
+
+/**
  * Combined absolute + relative comparison for two scalars.
  *
  * The absolute term handles values near zero (where relative comparison breaks down);

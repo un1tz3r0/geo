@@ -82,9 +82,58 @@ to `match`/`switch` in the target languages, unlike JS prototype methods.
 - Runner: Node's built-in `node:test` + `node:assert/strict` (`npm test` → `node --test`).
   No toolchain, consistent with zero runtime deps.
 - **Language-neutral JSON golden corpus** under `tests/corpus/` (`{id, op, input, args,
-  expected, tol}`), executed by `tests/corpus-runner.js`. This corpus is the future
+  expected, tol}`), executed by `tests/corpus.test.js`. This corpus is the future
   cross-language conformance suite — it must outlive the JS implementation.
 - Roughly 1/5–1/3 of effort goes to tests (per the project workflow); smoke test minimum.
+
+## Boundary contract: the implicit closing chord
+
+SVG's `Z` closes a subpath with a straight line but the parser stores only
+`closed: true` — the chord is not materialized as a segment. Operations that walk the
+*boundary geometry* of a closed subpath (arc-length sampling, node normals,
+nearest-point) therefore append the implicit chord via `closingChord(sp)`
+(`src/core/path.js`), reporting hits on it with `segIndex = segments.length`.
+Fill-oriented operations (winding, rasterization) implicitly close *every* subpath —
+open ones included — per SVG fill semantics.
+
+## Winding & rasterization (Phase 3)
+
+- **Exact winding number** (`src/core/winding.js`): `windingAt` casts a +x ray and sums
+  signed crossings on the *true* curves — each segment is split into y-monotone pieces at
+  the roots of `dy/dt = 0` and the crossing parameter is found in closed form (Bézier
+  y-polynomial roots; arc extremum angles), with monotone bisection as a rounding
+  fallback. The half-open vertex rule (a piece covers `[yStart, yEnd)` in its travel
+  direction) counts shared vertices once and grazing extrema zero times. Subpaths are
+  implicitly closed (SVG fill semantics). Results are specified only for query points
+  farther than `EPS_COINCIDENT` from the boundary.
+- **Coverage buffer** (`rasterize`): plain data `{width, height, data}` with `data` a
+  row-major `Array<number>` (index `y·width + x`, y-down), each value the fraction of
+  the pixel square `[x,x+1)×[y,y+1)` covered under the fill rule. A plain array keeps
+  buffers JSON-serializable (the golden corpus embeds them) and portable.
+- **Path→device transform**: SVG-style affine `{a,b,c,d,e,f}` applied to *flattened
+  points*, never to segments — this sidesteps transforming arcs under affine maps.
+  Curves flatten adaptively to `FLATNESS_RASTER` (0.25) device pixels of chord
+  deviation, converted to path space via the transform's max column norm.
+- **Three modes, one geometry front-end** (`edges.js` + the shared crossing routine in
+  `scanline.js`), cross-validating each other per the brief:
+  - **`analytic`** (default; the reference method) — font-rs / FreeType-smooth style
+    signed-area accumulation (refs: R. Levien's font-rs write-up; FreeType
+    `ftgrays.c`). Each edge is clipped to the buffer and split at integer y then
+    integer x boundaries; an elementary piece of signed height `dy` in cell `(ix,iy)`
+    with midpoint x-fraction `xmid` deposits `dy·(1−xmid)` into `a[iy][ix]` and
+    `dy·xmid` into `a[iy][ix+1]` (an extra column absorbs right-spill). The inclusive
+    left-to-right prefix sum of a row reconstructs the exact covered area per pixel;
+    the fill rule maps the accumulated winding to coverage — nonzero `min(1,|acc|)`,
+    evenodd the triangle wave of `acc mod 2`. Exact for the flattened polygon up to
+    f64 rounding; curve error is bounded by the flattening tolerance.
+    *Evenodd caveat:* the triangle-wave mapping is exact only where at most two
+    winding parities straddle a pixel — the standard production trade-off (FreeType
+    behaves the same); pathological pixels straddling ≥ 3 parities blend linearly.
+  - **`supersample`** — regular N×N sample grid per pixel (default 4×4), running
+    winding along each sub-scanline. Simple, deterministic, and an independent
+    cross-check of the analytic method.
+  - **`hybrid`** — exact winding intervals in x (no horizontal quantization), M
+    sub-scanlines per pixel row in y (default 4): "analytic in x, sampled in y".
 
 ## Status
 
@@ -93,5 +142,11 @@ to `match`/`switch` in the target languages, unlike JS prototype methods.
 - **Phase 1 (done):** SVG parse/serialize (`src/io/svg.js`).
 - **Phase 2 (done):** the per-segment geometry kernel — eval/derivative/tangent/normal,
   exact bbox, split, arc length, adaptive flatten, nearest-point, and transversal
-  intersect. 79 tests passing.
-- **Phase 3 (next):** rasterizer (supersample first, then exact analytic + hybrid AA).
+  intersect.
+- **Phase 3 (done):** exact winding number/containment + the supersample rasterizer,
+  `fitTransform`, and ASCII/PGM debug dumps.
+- **Phase 4 (done):** F2 `nearestPointToPath` (bbox-pruned, corner-aware side) and F3
+  `samplePath`/`nodeNormals` + `tAtLength` inverse arc length.
+- **Phase 5 (done):** analytic (reference, now the default mode) and hybrid
+  rasterization, cross-validated against supersampling. 149 tests passing.
+- **Next:** F5 offset / stroke-to-path, then F6 boolean ops (per brief §8).

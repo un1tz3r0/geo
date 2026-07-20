@@ -2,6 +2,68 @@
 
 All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 
+## 2026-07-18 (later)
+
+### Added
+- **Phase 3 — exact winding + supersample rasterizer (F4 part 1):**
+  - `src/core/winding.js` — `windingAt` (exact signed winding on the true curves:
+    y-monotone splitting at `dy/dt = 0` roots + closed-form crossing parameters,
+    half-open vertex rule) and `containsPoint` (nonzero/evenodd).
+  - `src/core/path.js` — `pathBoundingBox` (exact union of segment boxes).
+  - `src/core/tolerance.js` — `FLATNESS_RASTER` (0.25 device px) added to the policy.
+  - New `src/raster/` layer (imports core only, enforced by smoke test):
+    `edges.js` (path → flattened directed device-space edges + `fitTransform`),
+    `scanline.js` (shared crossing routine + fill-rule mappers),
+    `supersample.js` (N×N regular-grid coverage, default 4×4),
+    `rasterize.js` (public entry, plain-array `{width, height, data}` buffer),
+    `debug.js` (`coverageToAscii`, `coverageToPgm` — pure string producers).
+  - Tests: winding invariants incl. a dense flattened-oracle cross-check; rasterizer
+    exactness on pixel-aligned rects, area sums, fill rules, determinism, validation.
+    New corpus files `tests/corpus/path.json` (winding/contains) and
+    `tests/corpus/raster.json` (coverage grids + sums). Suite: **113 passing**.
+- Docs: DESIGN.md winding/rasterization section; REFERENCE.md raster API.
+
+- **Phase 4 — F2 nearest-point-to-path + F3 sampling/normals:**
+  - `src/core/segment.js` — `tAtLength` (inverse arc length; Newton guarded by a
+    bisection bracket, unconditionally convergent).
+  - `src/core/nearest.js` — `nearestPointToPath(q, path)`: branch-and-bound over the
+    kernel's per-segment `nearestPoint` with exact-bbox lower-bound pruning; signed
+    `side` via the left normal, using the corner angle-bisector pseudo-normal at
+    segment junctions.
+  - `src/core/sample.js` — `samplePath` (equal arc-length sampling, `{count}` or
+    `{spacing}`, closed subpaths skip the seam duplicate) and `nodeNormals`
+    (per-junction miter-bisector normals with 180°-cusp fallback).
+  - `src/core/path.js` — `closingChord(sp)`: the implicit `Z` chord as a real segment;
+    boundary walks (nearest/sampling/normals) now include it (`segIndex =
+    segments.length`), matching SVG geometry.
+  - Tests: property checks against dense-sampling oracles, side-vs-winding consistency,
+    inverse-arc-length round-trips, seam/cusp/corner cases; corpus
+    `tests/corpus/nearest.json`. Suite: **135 passing**.
+
+- **Phase 5 — analytic + hybrid rasterization (F4 part 2):**
+  - `src/raster/analytic.js` — exact signed-area accumulation (font-rs / FreeType
+    `ftgrays.c` method, cited in comments): per-cell trapezoid deposits + row prefix
+    sum; exact on polygons to f64 rounding, both fill rules (evenodd caveat documented
+    in DESIGN.md).
+  - `src/raster/hybrid.js` — exact winding intervals in x × `ySamples` sub-scanlines
+    in y (default 4).
+  - Tests: polygon-exactness (fractional rect per-pixel vs geometric overlap at 1e-12,
+    triangle Σ = exact area at 1e-9), three-way cross-method agreement on
+    rect/triangle/circle/star, evenodd fold/saturation, buffer-edge clipping.
+    Corpus: analytic + hybrid coverage/sum cases. Suite: **149 passing**.
+
+### Changed
+- **`rasterize` default mode is now `'analytic'`** (the brief's reference method);
+  Phase 3 callers relying on the implicit `'supersample'` default should pass
+  `mode: 'supersample'` explicitly.
+
+### Fixed
+- DESIGN.md referenced the corpus runner as `tests/corpus-runner.js`; the actual file is
+  `tests/corpus.test.js`. README status blurb no longer predates Phases 1–2.
+- Closed subpaths' implicit closing chord was invisible to boundary-geometry queries
+  (a closed square effectively had three sides for nearest/sampling); fixed via
+  `closingChord` (see Phase 4 above).
+
 ## 2026-07-18
 
 ### Added

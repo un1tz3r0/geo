@@ -57,3 +57,35 @@ test('kernel (src/core) imports nothing from io/ or raster/', () => {
     assert.ok(!badImport.test(src), `${f} must not import from io/ or raster/`);
   }
 });
+
+test('raster (src/raster) imports only from core/ or its own layer', () => {
+  const rasterDir = join(here, '..', 'src', 'raster');
+  // Every relative import must resolve inside raster/ itself or ../core/.
+  const importRe = /from\s+['"]([^'"]+)['"]/g;
+  for (const f of readdirSync(rasterDir)) {
+    if (!f.endsWith('.js')) continue;
+    const src = readFileSync(join(rasterDir, f), 'utf8');
+    for (const m of src.matchAll(importRe)) {
+      const spec = m[1];
+      assert.ok(
+        spec.startsWith('./') || spec.startsWith('../core/'),
+        `${f}: import '${spec}' must stay within raster/ or ../core/`,
+      );
+    }
+  }
+});
+
+test('public API exposes the raster + winding surface (Phase 3)', () => {
+  for (const name of [
+    'rasterize',
+    'fitTransform',
+    'coverageToAscii',
+    'coverageToPgm',
+    'windingAt',
+    'containsPoint',
+    'pathBoundingBox',
+    'FLATNESS_RASTER',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+});

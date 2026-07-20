@@ -27,6 +27,33 @@ Plan: `~/.claude/plans/spicy-kindling-cerf.md` · Brief: `prompts/js-path-kernel
 - [x] intersect (transversal; TODO(F6) for degeneracies)
 - [x] invariant + cross-check tests; extend JSON corpus
 
+## Phase 3 — F4 part 1: supersample rasterizer
+Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
+- [x] tolerance.js: FLATNESS_RASTER; path.js: pathBoundingBox
+- [x] core/winding.js: windingAt/containsPoint (exact, y-monotone + closed-form roots) + tests
+- [x] raster/edges.js: pathToEdges (flatten→transform→close) + fitTransform
+- [x] raster/scanline.js: scanlineCrossings + fill-rule mappers
+- [x] raster/supersample.js + raster/rasterize.js (mode dispatch, validation)
+- [x] raster/debug.js: coverageToAscii/coverageToPgm
+- [x] index.js exports; smoke test: raster imports core only
+- [x] tests (invariants, area sums, fill rules) + corpus raster.json seed; CHANGELOG note
+
+## Phase 4 — F2 + F3
+- [x] segment.js: tAtLength (Newton/bisection inverse arc length) + tests
+- [x] core/nearest.js: nearestPointToPath (bbox pruning, side w/ corner bisector) + tests
+- [x] core/sample.js: samplePath (count|spacing, arc length) + nodeNormals + tests
+- [x] index.js exports; corpus nearest.json; CHANGELOG note
+- [x] path.js: closingChord — implicit `Z` chord included in boundary walks (found
+      during testing: sampling/nearest previously missed a closed square's fourth edge)
+
+## Phase 5 — F4 part 2: analytic + hybrid
+- [x] raster/analytic.js: signed-area accumulation (font-rs/FreeType refs in comments)
+- [x] raster/hybrid.js: exact-x intervals × ySamples
+- [x] rasterize default mode → 'analytic' (CHANGELOG)
+- [x] cross-method tests (analytic↔supersample↔hybrid), polygon-exactness, area sums
+- [x] corpus analytic/hybrid cases; DESIGN.md raster section (coverage semantics,
+      accumulation math, fill-rule mapping + evenodd caveat)
+
 ---
-_Phases 0–2 complete — 79 tests passing (`npm test`). Next: Phase 3 (rasterizer),
-planned separately per the brief §8._
+_Phases 0–5 complete — 149 tests passing (`npm test`). Next: F5 offset/stroke-to-path,
+then F6 boolean ops (brief §8), planned separately._

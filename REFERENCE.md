@@ -11,7 +11,8 @@ immutable by convention; functions never mutate their arguments. Curve parameter
 
 ## Tolerance
 
-- `EPS`, `EPS_COINCIDENT`, `EPS_PARAM`, `EPS_ANGLE`, `FLATNESS` — the numeric policy.
+- `EPS`, `EPS_COINCIDENT`, `EPS_PARAM`, `EPS_ANGLE`, `FLATNESS`, `FLATNESS_RASTER` — the
+  numeric policy.
 - `eq(a, b, eps?)`, `isZero(x, eps?)`, `clamp01(t)`, `signum(x, eps?)`.
 
 ## Polynomial roots
@@ -42,6 +43,7 @@ Constructors (arcs are kept as true arcs, never flattened):
 - `arcLength(seg) → number`, `arcLengthTo(seg, t) → number`.
 - `flatten(seg, tol?) → Vec2[]`, `flattenParam(seg, tol?) → {t, point}[]` — adaptive.
 - `nearestPoint(seg, q) → {t, point, dist}`.
+- `tAtLength(seg, s) → t` — inverse arc length (Newton + bisection bracket), clamped.
 - `intersect(a, b) → {tA, tB, point}[]` — **transversal** crossings only. Degenerate cases
   (coincident/overlapping, tangency, endpoint-on-curve) are deferred to the boolean engine
   (F6) and may return fewer points.
@@ -52,6 +54,50 @@ Constructors (arcs are kept as true arcs, never flattened):
 - `subpath(segments, {closed?}) → {segments, closed}`
 - `path(subpaths, {fillRule?}) → {subpaths, fillRule}` — `fillRule ∈ {NONZERO, EVENODD}`.
 - `subpathStart(sp)`, `subpathEnd(sp)`.
+- `pathBoundingBox(path) → {minX, minY, maxX, maxY} | null` — exact union of segment
+  boxes; `null` for an empty path.
+- `closingChord(sp) → line | null` — the implicit straight closing segment of a closed
+  subpath (SVG `Z` geometry), or `null` when open/empty/already coincident. Boundary
+  walks (sampling, node normals, nearest-point) include it; a hit on it reports
+  `segIndex = segments.length`.
+
+## Nearest point / sampling (F2, F3)
+
+- `nearestPointToPath(q, path) → {point, dist, subpathIndex, segIndex, t, side} | null`
+  — branch-and-bound over per-segment `nearestPoint` with exact-bbox lower-bound
+  pruning. `side` is the sign of `(q − point)·normal` (+1 = left of travel direction,
+  0 = on the curve within `EPS_COINCIDENT`); at segment junctions the side uses the
+  corner's angle-bisector pseudo-normal. `null` for a path with no segments.
+- `samplePath(path, {count} | {spacing}) → [{subpathIndex, segIndex, t, s, point,
+  tangent, normal}]` — equal arc-length sampling per subpath (`count ≥ 2`: open
+  subpaths include both endpoints, closed subpaths skip the duplicate seam; `spacing >
+  0`: multiples of the spacing plus the open endpoint). Tangent/normal are unit.
+- `nodeNormals(path) → [{subpathIndex, nodeIndex, point, normal, tangentIn,
+  tangentOut}]` — per segment junction; `normal` is the unit angle-bisector (miter)
+  direction `normalize(perp(tIn) + perp(tOut))`, falling back to `perp(tIn)` at a 180°
+  cusp; open endpoints repeat their single tangent.
+
+## Winding / containment
+
+- `windingAt(path, q) → number` — exact signed winding number of the filled path around
+  `q` (subpaths implicitly closed; specified for `q` off the boundary).
+- `containsPoint(path, q, fillRule?) → boolean` — inside test; fill rule defaults to the
+  one carried on the path.
+
+## Rasterization (F4)
+
+- `rasterize(path, {width, height, mode?, fillRule?, transform?, samples?, ySamples?,
+  flatness?}) → {width, height, data}` — anti-aliased coverage buffer; `data` is a
+  row-major `Array<number>` (index `y·width + x`, y-down) of per-pixel coverage in
+  `[0,1]`. Modes: `'analytic'` (default — exact signed-area accumulation, font-rs /
+  FreeType-smooth style), `'supersample'` (N×N grid, `samples` default 4), `'hybrid'`
+  (exact in x, `ySamples` sub-scanlines in y, default 4). `transform` is an SVG-style
+  affine `{a,b,c,d,e,f}` mapping path → device space; `flatness` is the
+  curve-flattening tolerance in device pixels.
+- `fitTransform(bbox, width, height, {margin?}) → {a,b,c,d,e,f}` — uniform-scale
+  center-fit of a bounding box into a buffer.
+- `coverageToAscii(cov, {ramp?}) → string`, `coverageToPgm(cov, {maxval?}) → string` —
+  pure-string debug dumps (ASCII art / plain PGM).
 
 ## SVG I/O
 

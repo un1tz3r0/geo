@@ -14,6 +14,7 @@ export {
   EPS_PARAM,
   EPS_ANGLE,
   FLATNESS,
+  FLATNESS_RASTER,
   eq,
   isZero,
   clamp01,
@@ -46,6 +47,7 @@ export {
   arcLengthTo,
   nearestPoint,
   intersect,
+  tAtLength,
 } from './core/segment.js';
 export { arcCenter } from './core/arc.js';
 export {
@@ -55,7 +57,17 @@ export {
   path,
   subpathStart,
   subpathEnd,
+  pathBoundingBox,
+  closingChord,
 } from './core/path.js';
+export { windingAt, containsPoint } from './core/winding.js';
+export { nearestPointToPath } from './core/nearest.js';
+export { samplePath, nodeNormals } from './core/sample.js';
+
+// --- raster (F4) ---
+export { rasterize } from './raster/rasterize.js';
+export { fitTransform } from './raster/edges.js';
+export { coverageToAscii, coverageToPgm } from './raster/debug.js';
 
 // --- I/O ---
 // `svg` namespace (svg.parsePath, svg.serializePath) plus top-level convenience.

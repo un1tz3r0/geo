@@ -14,6 +14,10 @@ import { dirname, join } from 'node:path';
 
 import { parsePath, serializePath } from '../src/io/svg.js';
 import { arcLength, boundingBox } from '../src/core/segment.js';
+import { windingAt, containsPoint } from '../src/core/winding.js';
+import { nearestPointToPath } from '../src/core/nearest.js';
+import { samplePath } from '../src/core/sample.js';
+import { rasterize } from '../src/raster/rasterize.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -26,6 +30,13 @@ const OPS = {
   'svg.canonical': (input) => serializePath(parsePath(input)),
   'kernel.arcLength': (input) => arcLength(firstSeg(input)),
   'kernel.boundingBox': (input) => boundingBox(firstSeg(input)),
+  'path.windingAt': (input, args) => windingAt(parsePath(input), args.q),
+  'nearest.pathPoint': (input, args) => nearestPointToPath(args.q, parsePath(input)),
+  'path.sample': (input, args) => samplePath(parsePath(input), args),
+  'path.contains': (input, args) => containsPoint(parsePath(input), args.q, args.fillRule),
+  'raster.coverage': (input, args) => rasterize(parsePath(input), args),
+  'raster.coverageSum': (input, args) =>
+    rasterize(parsePath(input), args).data.reduce((a, b) => a + b, 0),
 };
 
 // Deep comparison: numbers within tol, strings/booleans/null exact, arrays/objects recurse.

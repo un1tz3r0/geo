@@ -8,7 +8,8 @@
 // data. There is deliberately no mutable builder: fewer concepts, and a clean port to the
 // other target languages.
 
-import { startPoint, endPoint } from './segment.js';
+import { startPoint, endPoint, boundingBox, line } from './segment.js';
+import { EPS_COINCIDENT } from './tolerance.js';
 
 /** @typedef {'nonzero'|'evenodd'} FillRule */
 
@@ -52,4 +53,43 @@ export function subpathStart(sp) {
 /** Last point of a subpath (end of its last segment), or null if empty. */
 export function subpathEnd(sp) {
   return sp.segments.length ? endPoint(sp.segments[sp.segments.length - 1]) : null;
+}
+
+/**
+ * The implicit closing chord of a closed subpath, as a line segment — the straight
+ * line SVG's `Z` draws from the last point back to the first. Returns null for open
+ * subpaths, empty subpaths, and closed subpaths whose endpoints already coincide
+ * (within EPS_COINCIDENT). Geometry operations that walk "the boundary" of a closed
+ * subpath (sampling, node normals, nearest-point) must include this segment.
+ * @returns {object | null}  a line segment or null
+ */
+export function closingChord(sp) {
+  if (!sp.closed || sp.segments.length === 0) return null;
+  const s = subpathStart(sp);
+  const e = subpathEnd(sp);
+  if (Math.hypot(e.x - s.x, e.y - s.y) <= EPS_COINCIDENT) return null;
+  return line(e, s);
+}
+
+/**
+ * Exact axis-aligned bounding box of a whole path — the union of its segments'
+ * exact bounding boxes. Returns null for a path with no segments.
+ * @returns {{minX:number,minY:number,maxX:number,maxY:number} | null}
+ */
+export function pathBoundingBox(pth) {
+  let box = null;
+  for (const sp of pth.subpaths) {
+    for (const seg of sp.segments) {
+      const b = boundingBox(seg);
+      if (box === null) {
+        box = { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY };
+      } else {
+        box.minX = Math.min(box.minX, b.minX);
+        box.minY = Math.min(box.minY, b.minY);
+        box.maxX = Math.max(box.maxX, b.maxX);
+        box.maxY = Math.max(box.maxY, b.maxY);
+      }
+    }
+  }
+  return box;
 }

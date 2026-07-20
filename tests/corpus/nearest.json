@@ -1,0 +1,59 @@
+[
+  {
+    "id": "nearest-cubic-above-apex",
+    "op": "nearest.pathPoint",
+    "input": "M0 0 C2 4 6 4 8 0",
+    "args": { "q": { "x": 4, "y": 5 } },
+    "expected": { "point": { "x": 4, "y": 3 }, "dist": 2, "t": 0.5, "segIndex": 0, "side": 1 },
+    "tol": 1e-6
+  },
+  {
+    "id": "nearest-square-corner-outside",
+    "op": "nearest.pathPoint",
+    "input": "M0 0 L4 0 L4 4 L0 4 Z",
+    "args": { "q": { "x": 6, "y": 6 } },
+    "expected": { "point": { "x": 4, "y": 4 }, "dist": 2.8284271247461903 },
+    "tol": 1e-9
+  },
+  {
+    "id": "nearest-circle-center-distance",
+    "op": "nearest.pathPoint",
+    "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
+    "args": { "q": { "x": 4, "y": 4 } },
+    "expected": { "dist": 3 },
+    "tol": 1e-6
+  },
+  {
+    "id": "nearest-two-subpaths-picks-closer",
+    "op": "nearest.pathPoint",
+    "input": "M0 0 L2 0 M10 0 L12 0",
+    "args": { "q": { "x": 11, "y": 3 } },
+    "expected": { "dist": 3, "subpathIndex": 1, "segIndex": 0 },
+    "tol": 1e-9
+  },
+  {
+    "id": "sample-closed-square-count4",
+    "op": "path.sample",
+    "input": "M0 0 L4 0 L4 4 L0 4 Z",
+    "args": { "count": 4 },
+    "expected": [
+      { "s": 0, "point": { "x": 0, "y": 0 }, "tangent": { "x": 1, "y": 0 } },
+      { "s": 4, "point": { "x": 4, "y": 0 } },
+      { "s": 8, "point": { "x": 4, "y": 4 } },
+      { "s": 12, "point": { "x": 0, "y": 4 } }
+    ],
+    "tol": 1e-6
+  },
+  {
+    "id": "sample-open-line-count3",
+    "op": "path.sample",
+    "input": "M0 0 L10 0",
+    "args": { "count": 3 },
+    "expected": [
+      { "s": 0, "point": { "x": 0, "y": 0 }, "tangent": { "x": 1, "y": 0 }, "normal": { "x": 0, "y": 1 } },
+      { "s": 5, "point": { "x": 5, "y": 0 } },
+      { "s": 10, "point": { "x": 10, "y": 0 } }
+    ],
+    "tol": 1e-9
+  }
+]

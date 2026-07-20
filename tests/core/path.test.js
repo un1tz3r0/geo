@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vec2 } from '../../src/core/vec2.js';
-import { line } from '../../src/core/segment.js';
+import { line, arc } from '../../src/core/segment.js';
 import {
   subpath,
   path,
   subpathStart,
   subpathEnd,
+  pathBoundingBox,
   NONZERO,
   EVENODD,
 } from '../../src/core/path.js';
@@ -45,4 +46,22 @@ test('path rejects unknown fill rule and non-array input', () => {
   assert.throws(() => path([], { fillRule: 'bogus' }), TypeError);
   assert.throws(() => path('nope'), TypeError);
   assert.throws(() => subpath('nope'), TypeError);
+});
+
+test('pathBoundingBox unions segment boxes across subpaths', () => {
+  const p = path([
+    subpath([line(vec2(0, 0), vec2(2, 1))]),
+    // Semicircle from (4,0) to (8,0), radius 2, positive sweep — bulges to y = −2.
+    subpath([arc(vec2(4, 0), vec2(8, 0), 2, 2, 0, false, true)]),
+  ]);
+  const b = pathBoundingBox(p);
+  assert.ok(Math.abs(b.minX - 0) <= 1e-9);
+  assert.ok(Math.abs(b.minY - -2) <= 1e-6);
+  assert.ok(Math.abs(b.maxX - 8) <= 1e-9);
+  assert.ok(Math.abs(b.maxY - 1) <= 1e-9);
+});
+
+test('pathBoundingBox of an empty path is null', () => {
+  assert.equal(pathBoundingBox(path([])), null);
+  assert.equal(pathBoundingBox(path([subpath([])])), null);
 });
