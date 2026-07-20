@@ -73,6 +73,9 @@ export { samplePath, nodeNormals } from './core/sample.js';
 export { offsetSegment, offsetSubpath, offsetPath } from './core/offset.js';
 export { stroke } from './core/stroke.js';
 
+// --- boolean ops / cut (F6) ---
+export { intersectSegments } from './core/intersections.js';
+
 // --- raster (F4) ---
 export { rasterize } from './raster/rasterize.js';
 export { fitTransform } from './raster/edges.js';

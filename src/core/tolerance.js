@@ -20,6 +20,14 @@ export const EPS_PARAM = 1e-9;
 /** Angular tolerance in radians. */
 export const EPS_ANGLE = 1e-9;
 
+/**
+ * Sine of the angle between two curve tangents below which an intersection is
+ * classified as tangential (grazing) rather than transversal. Looser than EPS_ANGLE:
+ * tangency is detected on iteratively/numerically derived parameters, whose angular
+ * noise near a true tangency is far above 1e-9.
+ */
+export const EPS_TANGENT = 1e-6;
+
 /** Default flatness tolerance for adaptive subdivision (max chord deviation). */
 export const FLATNESS = 1e-3;
 

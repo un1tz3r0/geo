@@ -5,6 +5,23 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-19
 
 ### Added
+- **Phase 7 stage A — F6 full intersection contract (`src/core/intersections.js`):**
+  - `intersectSegments(a, b) → {points, overlaps}` — every intersection as a point
+    `{tA, tB, point, tangential}` or a coincident-stretch interval
+    `{tA0, tA1, tB0, tB1}`. Closed forms for line/line (incl. collinear overlaps),
+    line/quad, line/cubic (normal-coordinate polynomial roots), line/arc (unit-circle
+    transform), and circular arc pairs (circle–circle incl. coincident-circle angular
+    overlaps). Remaining pairs use exact-bbox subdivision with box clustering (one
+    Newton polish per true intersection — a tangency's contiguous leaf run stays one
+    point) and alternating-projection fallback at singular Jacobians; coincidence
+    probed by sampled distance and boundary-refined by bisection. Parameters snap to
+    exact 0/1 (`EPS_PARAM`); tangency classified by tangent-angle sine
+    (`EPS_TANGENT`, new named tolerance).
+  - `intersect` in `segment.js` is now a thin transversal view over the full contract
+    (tangential/overlap results omitted); the old flatten-seeded search is gone.
+  - Tests: 26 intersection cases (closed-form exactness, tangencies, shared
+    endpoints, T-junctions, full/partial/reversed coincidence, consistency checks);
+    corpus `tests/corpus/intersections.json`. Suite: **216 passing**.
 - **Phase 6 — F5 offset / stroke-to-path:**
   - Kernel: `derivative2At` (all segment types), signed `curvatureAt`
     (cross(C′,C″)/‖C′‖³), `reverseSegment` (arcs flip `sweep`), `reverseSubpath`.

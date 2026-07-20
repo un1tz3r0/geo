@@ -65,6 +65,18 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md`
       closed→annulus pair) + tests (rect exactness, raster area, miterLimit fallback)
 - [x] index.js exports + smoke test; corpus offset.json; DESIGN/REFERENCE/CHANGELOG
 
+## Phase 7 — F6 boolean ops / cut
+Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per user)
+- [x] A1: intersections.js closed-form pairs (line/line+overlap, line/quad, line/cubic,
+      line/arc, circle/circle+overlap) + tests
+- [x] A2: general curve/curve (bbox subdivision + Newton, tangential flag, overlap
+      sampling, dedupe/snap to 0/1); segment.js `intersect` → thin wrapper; corpus
+- [ ] B: cut.js `cutPath` (split at sorted params, chord materialized) + tests + corpus
+- [ ] C1: boolean.js classify (midpoint containsPoint, own fill rules) + op table +
+      rechain + `union`/`intersection`/`difference`/`xor` + property/exact tests
+- [ ] C2: degeneracy suite (shared edge, identical, tangential, nested) + corpus
+      boolean.json + docs (DESIGN engine + overlap table, REFERENCE, CHANGELOG)
+- [ ] D (stretch): `simplify` self-union; exit to own phase after 3 stuck attempts
+
 ---
-_Phases 0–6 complete — 185 tests passing (`npm test`). Next: F6 boolean ops / cut
-(brief §8), planned separately._
+_Phases 0–6 complete — 185 tests passing (`npm test`). In progress: Phase 7 (F6)._

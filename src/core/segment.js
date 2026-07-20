@@ -14,6 +14,7 @@ import * as Line from './line.js';
 import * as Quad from './quad.js';
 import * as Cubic from './cubic.js';
 import * as Arc from './arc.js';
+import { intersectSegments } from './intersections.js';
 import { normalize, perp, dist2 } from './vec2.js';
 import { FLATNESS, EPS, EPS_PARAM } from './tolerance.js';
 import { integrate } from './quadrature.js';
@@ -350,98 +351,14 @@ export function nearestPoint(seg, q) {
   return nearestGeneric(seg, q);
 }
 
-// Exact line/line intersection (transversal only; parallel/collinear → TODO(F6)).
-function lineLine(a, b) {
-  const rx = a.p1.x - a.p0.x;
-  const ry = a.p1.y - a.p0.y;
-  const sx = b.p1.x - b.p0.x;
-  const sy = b.p1.y - b.p0.y;
-  const denom = rx * sy - ry * sx;
-  if (Math.abs(denom) < 1e-14) return null;
-  const qpx = b.p0.x - a.p0.x;
-  const qpy = b.p0.y - a.p0.y;
-  const tA = (qpx * sy - qpy * sx) / denom;
-  const tB = (qpx * ry - qpy * rx) / denom;
-  if (tA < -1e-9 || tA > 1 + 1e-9 || tB < -1e-9 || tB > 1 + 1e-9) return null;
-  const ca = Math.min(1, Math.max(0, tA));
-  return { tA: ca, tB: Math.min(1, Math.max(0, tB)), point: { x: a.p0.x + ca * rx, y: a.p0.y + ca * ry } };
-}
-
-// Intersection of two flattened edges, returned in the ORIGINAL curve parameters.
-function edgeEdge(a0, a1, b0, b1) {
-  const rx = a1.point.x - a0.point.x;
-  const ry = a1.point.y - a0.point.y;
-  const sx = b1.point.x - b0.point.x;
-  const sy = b1.point.y - b0.point.y;
-  const denom = rx * sy - ry * sx;
-  if (Math.abs(denom) < 1e-15) return null;
-  const qpx = b0.point.x - a0.point.x;
-  const qpy = b0.point.y - a0.point.y;
-  const u = (qpx * sy - qpy * sx) / denom;
-  const v = (qpx * ry - qpy * rx) / denom;
-  if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-  return { tA: a0.t + u * (a1.t - a0.t), tB: b0.t + v * (b1.t - b0.t) };
-}
-
-// 2D Newton polish of a candidate intersection: solve A(tA) − B(tB) = 0.
-function refineIntersection(a, b, tA0, tB0) {
-  let tA = tA0;
-  let tB = tB0;
-  for (let k = 0; k < 20; k++) {
-    const pa = pointAt(a, tA);
-    const pb = pointAt(b, tB);
-    const fx = pa.x - pb.x;
-    const fy = pa.y - pb.y;
-    if (Math.hypot(fx, fy) < 1e-12) break;
-    const da = derivativeAt(a, tA);
-    const db = derivativeAt(b, tB);
-    // J = [ da.x  -db.x ; da.y  -db.y ]
-    const det = da.x * -db.y - -db.x * da.y;
-    if (Math.abs(det) < 1e-14) return null; // tangential / parallel → TODO(F6)
-    const dtA = (-db.y * fx + db.x * fy) / det;
-    const dtB = (-da.y * fx + da.x * fy) / det;
-    tA -= dtA;
-    tB -= dtB;
-  }
-  if (tA < -1e-7 || tA > 1 + 1e-7 || tB < -1e-7 || tB > 1 + 1e-7) return null;
-  tA = Math.min(1, Math.max(0, tA));
-  tB = Math.min(1, Math.max(0, tB));
-  const pa = pointAt(a, tA);
-  const pb = pointAt(b, tB);
-  if (Math.hypot(pa.x - pb.x, pa.y - pb.y) > 1e-7) return null;
-  return { tA, tB, point: pa };
-}
-
-function addUnique(list, hit) {
-  for (const h of list) {
-    if (Math.hypot(h.point.x - hit.point.x, h.point.y - hit.point.y) < 1e-7) return;
-  }
-  list.push(hit);
-}
-
 /**
- * Transversal intersections between two segments.
- *
- * Returns crossing points as `{tA, tB, point}`. Degenerate configurations — coincident or
- * overlapping curves, tangential contact, endpoint-on-curve — are explicitly out of scope
- * here and deferred to the boolean engine (F6); such inputs may return fewer points.
+ * Transversal intersections between two segments — a convenience view over the full
+ * F6 intersection contract (`intersectSegments` in intersections.js): tangential
+ * contacts and coincident-overlap stretches are omitted here; callers that need them
+ * use `intersectSegments` directly.
  * @returns {{tA:number, tB:number, point:{x:number,y:number}}[]}
  */
 export function intersect(a, b) {
-  if (a.type === LINE && b.type === LINE) {
-    const hit = lineLine(a, b);
-    return hit ? [hit] : [];
-  }
-  const fa = flattenParam(a, FLATNESS);
-  const fb = flattenParam(b, FLATNESS);
-  const results = [];
-  for (let i = 0; i < fa.length - 1; i++) {
-    for (let j = 0; j < fb.length - 1; j++) {
-      const cand = edgeEdge(fa[i], fa[i + 1], fb[j], fb[j + 1]);
-      if (!cand) continue;
-      const refined = refineIntersection(a, b, cand.tA, cand.tB);
-      if (refined) addUnique(results, refined);
-    }
-  }
-  return results;
+  const { points } = intersectSegments(a, b);
+  return points.filter((h) => !h.tangential).map(({ tA, tB, point }) => ({ tA, tB, point }));
 }

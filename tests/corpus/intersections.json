@@ -1,0 +1,59 @@
+[
+  {
+    "id": "isect-line-line-cross",
+    "op": "segments.intersect",
+    "input": "M0 0 L10 10",
+    "args": { "other": "M0 10 L10 0" },
+    "expected": {
+      "points": [
+        { "tA": 0.5, "tB": 0.5, "point": { "x": 5, "y": 5 }, "tangential": false }
+      ],
+      "overlaps": []
+    },
+    "tol": 1e-9
+  },
+  {
+    "id": "isect-line-line-collinear-overlap",
+    "op": "segments.intersect",
+    "input": "M0 0 L10 0",
+    "args": { "other": "M4 0 L14 0" },
+    "expected": {
+      "points": [],
+      "overlaps": [{ "tA0": 0.4, "tA1": 1, "tB0": 0, "tB1": 0.6 }]
+    },
+    "tol": 1e-9
+  },
+  {
+    "id": "isect-line-tangent-circle",
+    "op": "segments.intersect",
+    "input": "M-1 5 L11 5",
+    "args": { "other": "M0 0 A5 5 0 0 0 10 0" },
+    "expected": {
+      "points": [{ "point": { "x": 5, "y": 5 }, "tangential": true }],
+      "overlaps": []
+    },
+    "tol": 1e-6
+  },
+  {
+    "id": "isect-quad-quad-tangential",
+    "op": "segments.intersect",
+    "input": "M-1 1 Q0 -1 1 1",
+    "args": { "other": "M-1 2 Q0 -2 1 2" },
+    "expected": {
+      "points": [{ "point": { "x": 0, "y": 0 }, "tangential": true }],
+      "overlaps": []
+    },
+    "tol": 1e-4
+  },
+  {
+    "id": "isect-cubic-shared-endpoint",
+    "op": "segments.intersect",
+    "input": "M0 0 C3 5 7 5 10 0",
+    "args": { "other": "M10 0 C13 5 17 5 20 0" },
+    "expected": {
+      "points": [{ "tA": 1, "tB": 0 }],
+      "overlaps": []
+    },
+    "tol": 1e-9
+  }
+]
