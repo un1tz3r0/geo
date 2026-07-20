@@ -11,10 +11,10 @@
 //      Pieces *coincident* with the other boundary (shared edges — midpoint on the
 //      other boundary within EPS_ON) get their own rule keyed on whether the two
 //      boundaries run the same way (fill on the same side) or opposite.
-//   3. Chain kept pieces into closed subpaths by endpoint matching. At 4-valent
-//      crossing nodes the greedy choice is arbitrary: any pairing yields the same
-//      region under the nonzero rule (windings add), which is what the output
-//      declares.
+//   3. Chain kept pieces into closed subpaths by endpoint matching. At multi-valent
+//      crossing nodes the sharpest-left-turn continuation wins (minimal fill-left
+//      loops); any pairing would enclose the same region under the nonzero rule the
+//      output declares — leftmost-turn keeps the loops minimal and deterministic.
 //
 // Keep/drop/reverse table (difference = A − B; − marks drop):
 //              union     intersect  difference  xor
@@ -29,12 +29,20 @@
 // Output always carries fillRule 'nonzero' with boundaries oriented so region
 // windings add correctly (reversal rules above).
 
-import { pointAt, tangentAt, startPoint, endPoint, reverseSegment, boundingBox } from './segment.js';
+import {
+  pointAt,
+  tangentAt,
+  startPoint,
+  endPoint,
+  reverseSegment,
+  boundingBox,
+  nearestPoint,
+} from './segment.js';
 import { subpath, path, pathBoundingBox, reverseSubpath, NONZERO } from './path.js';
 import { containsPoint, windingAt } from './winding.js';
 import { nearestPointToPath } from './nearest.js';
-import { cutPath, boundarySegments } from './cut.js';
-import { dot, dist } from './vec2.js';
+import { cutPath, cutSelfPath, pathSelfIntersects, boundarySegments } from './cut.js';
+import { vec2, dot, dist } from './vec2.js';
 
 // A piece midpoint within this distance of the other boundary is a shared
 // (coincident) edge — cut pieces either lie fully on the other boundary or, being
@@ -135,8 +143,13 @@ function isDegenerate(seg) {
   return Math.hypot(bb.maxX - bb.minX, bb.maxY - bb.minY) <= EPS_LINK;
 }
 
-// Greedy endpoint chaining into closed subpaths; open remnants (degenerate
-// leftovers) are dropped.
+// Endpoint chaining into closed subpaths; open remnants (degenerate leftovers) are
+// dropped. Among continuations sharing the tail point (multi-valent crossing nodes)
+// the sharpest *left* turn wins: pieces are oriented fill-on-the-left, so turning
+// as far CCW as possible traces the minimal loop around each face and keeps output
+// loops from threading through a crossing into another face. (Under the declared
+// nonzero rule any pairing would enclose the same region — leftmost-turn just makes
+// the loops minimal and deterministic.)
 function rechain(pieces) {
   const out = [];
   const used = new Array(pieces.length).fill(false);
@@ -145,15 +158,19 @@ function rechain(pieces) {
     used[i] = true;
     const chain = [pieces[i]];
     for (let guard = 0; guard <= pieces.length; guard++) {
-      const tail = endPoint(chain[chain.length - 1]);
+      const last = chain[chain.length - 1];
+      const tail = endPoint(last);
       if (dist(tail, startPoint(chain[0])) <= EPS_LINK) break; // loop closed
+      const tIn = tangentAt(last, 1);
       let found = -1;
-      let best = EPS_LINK;
+      let bestTurn = -Infinity;
       for (let j = 0; j < pieces.length; j++) {
         if (used[j]) continue;
-        const d = dist(startPoint(pieces[j]), tail);
-        if (d < best) {
-          best = d;
+        if (dist(startPoint(pieces[j]), tail) > EPS_LINK) continue;
+        const tOut = tangentAt(pieces[j], 0);
+        const turn = Math.atan2(tIn.x * tOut.y - tIn.y * tOut.x, tIn.x * tOut.x + tIn.y * tOut.y);
+        if (turn > bestTurn) {
+          bestTurn = turn;
           found = j;
         }
       }
@@ -172,7 +189,8 @@ function rechain(pieces) {
  * Boolean operation on two filled regions.
  *
  * Inputs are read under their own carried fill rules (open subpaths implicitly
- * closed, per SVG fill semantics). The result is a Path with `fillRule: 'nonzero'`;
+ * closed, per SVG fill semantics); operands whose own boundary self-intersects are
+ * rewritten by `simplify` first. The result is a Path with `fillRule: 'nonzero'`;
  * degenerate zero-area remnants are dropped. Shared (coincident) boundary stretches
  * are handled per the table in this module's header.
  * @param {object} a  Path
@@ -184,8 +202,16 @@ export function booleanPath(a, b, op) {
   if (!OPS.includes(op)) {
     throw new TypeError(`booleanPath: op must be one of ${OPS.join(', ')}`);
   }
-  const A = normalize(closeAll(a));
-  const B = normalize(closeAll(b));
+  // Self-intersecting operands (crossing/coincident subpaths, figure-eights, raw
+  // stroke outlines) are rewritten by self-union first — the classify/normalize
+  // machinery below assumes each operand's own boundary is crossing-free. The probe
+  // keeps the common clean-input case on the cheap path.
+  const prep = (p) => {
+    const closed = closeAll(p);
+    return pathSelfIntersects(closed) ? simplifyClosed(closed) : normalize(closed);
+  };
+  const A = prep(a);
+  const B = prep(b);
   const pieces = [];
   const collect = (cut, other, side) => {
     for (const sp of cut.subpaths) {
@@ -200,6 +226,61 @@ export function booleanPath(a, b, op) {
   collect(cutPath(A, B), B, 'A');
   collect(cutPath(B, A), A, 'B');
   return path(rechain(pieces), { fillRule: NONZERO });
+}
+
+// Side-sample offset for a piece: far enough to step over a coincident partner
+// (within EPS_ON of the piece) yet small against the piece's own scale.
+function sideEps(seg) {
+  const bb = boundingBox(seg);
+  return Math.max(Math.hypot(bb.maxX - bb.minX, bb.maxY - bb.minY) * 1e-3, 10 * EPS_ON);
+}
+
+/**
+ * Self-union: rewrite a possibly self-intersecting path as a non-self-intersecting
+ * `nonzero` path bounding the same filled region (read under the input's own fill
+ * rule; open subpaths implicitly closed).
+ *
+ * Engine: cut the boundary at every self-intersection (`cutSelfPath` — crossings,
+ * coincident stretches, cubic double points), then keep exactly the pieces where
+ * filledness flips across the boundary, sampled at midpoint ± ε·normal against the
+ * *input* region, oriented fill-on-the-left (= winding +1, matching `windingAt`'s
+ * sign convention). Pieces with equal filledness on both sides — interior seams,
+ * evenodd double covers, offset/stroke overlap connectors — drop. Coincident piece
+ * groups (doubled edges) contribute one representative. Kept pieces rechain into
+ * closed loops.
+ * @param {object} pth  Path
+ * @returns {object} Path
+ */
+export function simplify(pth) {
+  return simplifyClosed(closeAll(pth));
+}
+
+// simplify on an already-closed path (booleanPath feeds closeAll output directly).
+function simplifyClosed(closed) {
+  const pieces = [];
+  for (const sp of cutSelfPath(closed).subpaths) {
+    for (const seg of sp.segments) {
+      if (!isDegenerate(seg)) pieces.push(seg);
+    }
+  }
+  const absorbed = new Array(pieces.length).fill(false);
+  const kept = [];
+  for (let i = 0; i < pieces.length; i++) {
+    if (absorbed[i]) continue;
+    const mid = pointAt(pieces[i], 0.5);
+    // Coincident partners lie on the same stretch (cutting aligned them 1:1);
+    // absorb them so the group is decided once, through this representative.
+    for (let j = i + 1; j < pieces.length; j++) {
+      if (!absorbed[j] && nearestPoint(pieces[j], mid).dist <= EPS_ON) absorbed[j] = true;
+    }
+    const tn = tangentAt(pieces[i], 0.5);
+    const eps = sideEps(pieces[i]);
+    const left = containsPoint(closed, vec2(mid.x - tn.y * eps, mid.y + tn.x * eps));
+    const right = containsPoint(closed, vec2(mid.x + tn.y * eps, mid.y - tn.x * eps));
+    if (left === right) continue; // seam / double cover / exterior remnant
+    kept.push(left ? pieces[i] : reverseSegment(pieces[i]));
+  }
+  return path(rechain(kept), { fillRule: NONZERO });
 }
 
 /** A ∪ B. */

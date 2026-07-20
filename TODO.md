@@ -78,8 +78,22 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
 - [x] C2: degeneracy suite (full/partial shared edge, corner touch, identical,
       tangential ext/int, nested) + corpus boolean.json + docs (DESIGN engine +
       overlap table, REFERENCE, CHANGELOG)
-- [ ] D (stretch): `simplify` self-union; exit to own phase after 3 stuck attempts
+- [x] D (stretch): `simplify` self-union; exit to own phase after 3 stuck attempts.
+      Scope per user (2026-07-20): transversal **and** coincident (doubled-edge)
+      degeneracies; booleanPath auto-simplifies inputs behind a self-intersection probe.
+  - [x] D1: cut.js self machinery — `segmentSelfIntersections` (cubic self-loop via
+        recursive half-split), `cutSelfPath` (every boundary segment cut against all
+        others + own loops), `pathSelfIntersects` probe (bbox prefilter, early exit)
+        + tests
+  - [x] D2: boolean.js `simplify` — side-sampled piece classification (keep pieces
+        where filledness flips across ±ε·normal, oriented fill-left), coincident-group
+        dedup (one representative or drop-all), rechain + tests (figure-eight
+        nonzero/evenodd, crossing subpaths, doubled edges, loop cubic, idempotence)
+  - [x] D3: booleanPath fast path — probe inputs, simplify only when self-intersecting
+        + tests (self-intersecting operands; clean-input behavior unchanged)
+  - [x] D4: acceptance (`simplify(stroke(...))` raster-area + connector removal on
+        Phase 6 elbow/square) + index export/smoke + corpus + docs
 
 ---
-_Phases 0–6 complete; Phase 7 stages A–C done — 261 tests passing (`npm test`).
-Remaining: Phase 7 item D (stretch)._
+_Phases 0–7 complete (F6 booleans incl. `simplify` self-union) — 284 tests passing
+(`npm test`). Next: F7 nearest path-to-path (brief §10)._

@@ -4,7 +4,13 @@ import { vec2, dist } from '../../src/core/vec2.js';
 import { line, arc, arcLength, pointAt } from '../../src/core/segment.js';
 import { subpath, path } from '../../src/core/path.js';
 import { parsePath } from '../../src/io/svg.js';
-import { cutPath, boundarySegments } from '../../src/core/cut.js';
+import {
+  cutPath,
+  boundarySegments,
+  segmentSelfIntersections,
+  cutSelfPath,
+  pathSelfIntersects,
+} from '../../src/core/cut.js';
 import { nearestPointToPath } from '../../src/core/nearest.js';
 
 // Boundary length including the implicit Z chord (the cut output materializes it).
@@ -114,4 +120,62 @@ test('cutPath: cuts land on arc geometry exactly (multi-split single segment)', 
   const cut = cutPath(quarter, chordLine);
   assert.equal(cut.subpaths[0].segments.length, 3);
   assertSameGeometry(cut, quarter, 1e-7);
+});
+
+// --- D1: self-cut machinery ---
+
+test('segmentSelfIntersections: loop cubic yields one param pair at a shared point', () => {
+  const loop = parsePath('M0 0 C3 3 -2 3 1 0').subpaths[0].segments[0];
+  const ts = segmentSelfIntersections(loop);
+  assert.equal(ts.length, 2, `params: ${ts}`);
+  const [t1, t2] = ts;
+  assert.ok(t1 > 0 && t1 < t2 && t2 < 1);
+  assert.ok(dist(pointAt(loop, t1), pointAt(loop, t2)) < 1e-6, 'both params hit the double point');
+});
+
+test('segmentSelfIntersections: simple segments have none', () => {
+  for (const d of ['M0 0 C1 1 2 1 3 0', 'M0 0 L10 5', 'M0 0 Q5 8 10 0', 'M0 5 A5 5 0 0 0 10 5']) {
+    assert.deepEqual(segmentSelfIntersections(parsePath(d).subpaths[0].segments[0]), [], d);
+  }
+});
+
+test('cutSelfPath: bowtie splits both crossing segments at the center', () => {
+  const bow = parsePath('M0 0 L10 10 L10 0 L0 10 Z');
+  const cut = cutSelfPath(bow);
+  assert.equal(cut.subpaths.length, 1);
+  assert.equal(cut.subpaths[0].segments.length, 6); // 4 boundary (3 drawn + chord) + 2 cuts
+  const ends = cut.subpaths[0].segments.map((s) => pointAt(s, 1));
+  assert.equal(ends.filter((p) => dist(p, vec2(5, 5)) < 1e-9).length, 2, 'two pieces end at the crossing');
+  assertSameGeometry(cut, bow);
+});
+
+test('cutSelfPath: loop cubic splits into three pieces at the double point', () => {
+  const p = parsePath('M0 0 C3 3 -2 3 1 0');
+  const cut = cutSelfPath(p);
+  assert.equal(cut.subpaths[0].segments.length, 3);
+  assertSameGeometry(cut, p, 1e-7);
+});
+
+test('pathSelfIntersects: false for simple, nested, and disjoint geometry', () => {
+  for (const d of [
+    'M0 0 L10 0 L10 10 L0 10 Z',
+    'M0 0 L10 0 L10 10 L0 10 Z M3 3 L7 3 L7 7 L3 7 Z', // annulus (nested, no contact)
+    'M0 0 L10 0 L10 10 L0 10 Z M20 0 L30 0 L30 10 L20 10 Z', // disjoint
+    'M0 0 C1 1 2 1 3 0 L4 -1', // smooth open polyline, adjacent touches only
+  ]) {
+    assert.equal(pathSelfIntersects(parsePath(d)), false, d);
+  }
+});
+
+test('pathSelfIntersects: true for crossings, overlaps, retraces, loops, and vertex contact', () => {
+  for (const d of [
+    'M0 0 L10 10 L10 0 L0 10 Z', // bowtie (interior crossing)
+    'M0 0 L10 0 L10 10 L0 10 Z M5 5 L15 5 L15 15 L5 15 Z', // crossing subpaths
+    'M0 0 L10 0 L10 10 L0 10 Z M0 0 L10 0 L10 10 L0 10 Z', // doubled (coincident) loops
+    'M0 0 L10 0 L5 0 L5 5 Z', // adjacent retrace (overlap)
+    'M0 0 C3 3 -2 3 1 0', // loop cubic
+    'M0 0 L10 0 L10 10 L0 10 Z M10 10 L20 10 L20 20 L10 20 Z', // corner touch (conservative)
+  ]) {
+    assert.equal(pathSelfIntersects(parsePath(d)), true, d);
+  }
 });

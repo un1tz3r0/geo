@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import { vec2 } from '../../src/core/vec2.js';
 import { path } from '../../src/core/path.js';
 import { parsePath } from '../../src/io/svg.js';
-import { booleanPath, union, intersection, difference, xor } from '../../src/core/boolean.js';
+import {
+  booleanPath,
+  union,
+  intersection,
+  difference,
+  xor,
+  simplify,
+} from '../../src/core/boolean.js';
 import { containsPoint } from '../../src/core/winding.js';
+import { pathSelfIntersects } from '../../src/core/cut.js';
+import { stroke } from '../../src/core/stroke.js';
 import { rasterize } from '../../src/raster/rasterize.js';
 
 const sqA = () => parsePath('M0 0 L10 0 L10 10 L0 10 Z'); // [0,10]²
@@ -240,4 +249,126 @@ test('evenodd input: annulus ∩ half yields the half-annulus', () => {
   assert.ok(containsPoint(i, vec2(4, 1)));
   assert.ok(!containsPoint(i, vec2(4, 5)), 'inside the annulus hole');
   assert.ok(!containsPoint(i, vec2(6, 5)), 'outside the half');
+});
+
+// --- D2: simplify (self-union) ---
+
+test('simplify: a simple path passes through with its region intact', () => {
+  const s = simplify(sqA());
+  assert.equal(s.fillRule, 'nonzero');
+  assert.equal(s.subpaths.length, 1);
+  assert.ok(Math.abs(rasterArea(s, -1, -1, 11, 11) - 100) < 0.01);
+});
+
+test('simplify: bowtie under nonzero keeps both lobes as separate loops', () => {
+  // M0 0 L10 10 L10 0 L0 10 Z crosses itself at (5,5): lobes wind +1 and -1,
+  // both filled under nonzero. |each lobe| = 25.
+  const bow = parsePath('M0 0 L10 10 L10 0 L0 10 Z');
+  const s = simplify(bow);
+  assert.equal(s.subpaths.length, 2);
+  assert.ok(Math.abs(rasterArea(s, -1, -1, 11, 11) - 50) < 0.01);
+  assert.ok(containsPoint(s, vec2(1, 5)) && containsPoint(s, vec2(9, 5)));
+  assert.ok(!containsPoint(s, vec2(5, 2)) && !containsPoint(s, vec2(5, 8)));
+  // Every output loop winds +1 around its own interior (additive contract).
+  assert.ok(containsPoint(s, vec2(1, 5), 'evenodd'), 'output reads the same under evenodd');
+});
+
+test('simplify: overlapping subpaths (nonzero) fuse into the union outline', () => {
+  const two = parsePath('M0 0 L10 0 L10 10 L0 10 Z M5 5 L15 5 L15 15 L5 15 Z');
+  const s = simplify(two);
+  assert.equal(s.subpaths.length, 1);
+  assert.ok(Math.abs(rasterArea(s, -1, -1, 16, 16) - 175) < 0.01);
+  assert.ok(containsPoint(s, vec2(7, 7)));
+});
+
+test('simplify: overlapping subpaths (evenodd) leave the overlap as a hole', () => {
+  const two = path(
+    parsePath('M0 0 L10 0 L10 10 L0 10 Z M5 5 L15 5 L15 15 L5 15 Z').subpaths,
+    { fillRule: 'evenodd' },
+  );
+  const s = simplify(two);
+  assert.equal(s.fillRule, 'nonzero');
+  assert.ok(Math.abs(rasterArea(s, -1, -1, 16, 16) - 150) < 0.01);
+  assert.ok(!containsPoint(s, vec2(7, 7)), 'overlap is a hole');
+  assert.ok(containsPoint(s, vec2(2, 2)) && containsPoint(s, vec2(12, 12)));
+});
+
+test('simplify: doubled (coincident) loops dedupe under nonzero, vanish under evenodd', () => {
+  const doubledD = 'M0 0 L10 0 L10 10 L0 10 Z M0 0 L10 0 L10 10 L0 10 Z';
+  const nz = simplify(parsePath(doubledD));
+  assert.equal(nz.subpaths.length, 1);
+  assert.ok(Math.abs(rasterArea(nz, -1, -1, 11, 11) - 100) < 0.01);
+  const eo = simplify(path(parsePath(doubledD).subpaths, { fillRule: 'evenodd' }));
+  assert.equal(eo.subpaths.length, 0, 'evenodd double cover cancels to nothing');
+});
+
+test('simplify: loop cubic keeps the filled region on both sides of the double point', () => {
+  const p = parsePath('M0 0 C3 3 -2 3 1 0 Z');
+  const before = gridArea(p, -1, -1, 3, 3);
+  const s = simplify(p);
+  assert.ok(before > 0.1, `input area ${before}`);
+  assert.ok(Math.abs(gridArea(s, -1, -1, 3, 3) - before) < 0.02, 'region preserved');
+});
+
+test('simplify: idempotent on its own output', () => {
+  const bow = parsePath('M0 0 L10 10 L10 0 L0 10 Z');
+  const once = simplify(bow);
+  const twice = simplify(once);
+  assert.equal(twice.subpaths.length, once.subpaths.length);
+  assert.ok(Math.abs(rasterArea(twice, -1, -1, 11, 11) - rasterArea(once, -1, -1, 11, 11)) < 0.01);
+});
+
+// --- D3: booleanPath auto-simplifies self-intersecting inputs ---
+
+test('boolean ops accept a self-intersecting operand (bowtie ∪ square)', () => {
+  // Bowtie lobes are the triangles (0,0)(5,5)(0,10) and (10,0)(5,5)(10,10), 25 each;
+  // the square [4,6]² (area 4) overlaps each lobe by 1 ⇒ |bowtie ∪ square| = 52.
+  const bow = parsePath('M0 0 L10 10 L10 0 L0 10 Z');
+  const sq = parsePath('M4 4 L6 4 L6 6 L4 6 Z');
+  const u = union(bow, sq);
+  assert.ok(Math.abs(rasterArea(u, -1, -1, 11, 11) - 52) < 0.01);
+  assert.ok(containsPoint(u, vec2(5, 5)), 'waist filled by the square');
+  assert.ok(containsPoint(u, vec2(1, 5)) && containsPoint(u, vec2(9, 5)));
+  assert.ok(!containsPoint(u, vec2(5, 2)) && !containsPoint(u, vec2(5, 8)));
+  // Intersection: the two 1-unit slivers of the square inside the lobes.
+  assert.ok(Math.abs(rasterArea(intersection(bow, sq), -1, -1, 11, 11) - 2) < 0.01);
+});
+
+test('boolean ops read a self-overlapping evenodd operand correctly', () => {
+  const two = path(
+    parsePath('M0 0 L10 0 L10 10 L0 10 Z M5 5 L15 5 L15 15 L5 15 Z').subpaths,
+    { fillRule: 'evenodd' }, // overlap [5,10]² is a hole
+  );
+  const cover = parsePath('M-1 -1 L16 -1 L16 16 L-1 16 Z');
+  const i = intersection(two, cover);
+  assert.ok(Math.abs(rasterArea(i, -2, -2, 17, 17) - 150) < 0.01);
+  assert.ok(!containsPoint(i, vec2(7, 7)), 'evenodd hole survives the round trip');
+  assert.ok(containsPoint(i, vec2(2, 2)) && containsPoint(i, vec2(12, 12)));
+});
+
+// --- D4 acceptance: simplify cleans raw stroke outlines (plan mossy-puzzling-cookie) ---
+
+test('simplify(stroke(elbow)): removes the inner-corner overlap, preserves coverage', () => {
+  const elbow = parsePath('M0 0 L10 0 L10 10');
+  const raw = stroke(elbow, { width: 2, join: 'round' });
+  assert.equal(pathSelfIntersects(raw), true, 'raw outline overlaps itself at the inner corner');
+  const s = simplify(raw);
+  assert.equal(pathSelfIntersects(s), false, 'simplified outline is self-intersection free');
+  const before = rasterArea(raw, -3, -3, 14, 14);
+  const after = rasterArea(s, -3, -3, 14, 14);
+  assert.ok(Math.abs(after - before) < 0.05, `coverage preserved: ${after} vs ${before}`);
+  assert.ok(containsPoint(s, vec2(10.6, -0.6)), 'round outer join');
+  assert.ok(containsPoint(s, vec2(8.5, 0.5)), 'inner corner region');
+  assert.ok(!containsPoint(s, vec2(8.5, 2.5)), 'off the stroke');
+});
+
+test('simplify(stroke(closed square)): annulus region intact, corners cleaned', () => {
+  const sq = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const raw = stroke(sq, { width: 2, join: 'miter' });
+  const s = simplify(raw);
+  assert.equal(pathSelfIntersects(s), false);
+  // Stroke of the square boundary: [−1,11]² minus [1,9]² = 144 − 64 = 80.
+  assert.ok(Math.abs(rasterArea(s, -3, -3, 14, 14) - 80) < 0.05);
+  assert.ok(containsPoint(s, vec2(0, 0)) && containsPoint(s, vec2(10.5, 10.5)));
+  assert.ok(!containsPoint(s, vec2(5, 5)), 'annulus hole');
 });

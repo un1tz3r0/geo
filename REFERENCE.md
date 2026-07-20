@@ -131,8 +131,15 @@ the boolean engine (F6).
   fill rule (open subpaths implicitly closed; evenodd inputs supported). Result is
   always `fillRule: 'nonzero'` with additive boundary orientation (holes wound
   opposite); shared/coincident edges, tangential contact, identical and nested
-  shapes handled per the op table in DESIGN.md. Convenience wrappers:
-  `union(a, b)`, `intersection(a, b)`, `difference(a, b)` (= a − b), `xor(a, b)`.
+  shapes handled per the op table in DESIGN.md. Self-intersecting operands are
+  rewritten by `simplify` automatically. Convenience wrappers: `union(a, b)`,
+  `intersection(a, b)`, `difference(a, b)` (= a − b), `xor(a, b)`.
+- `simplify(path) → Path` — self-union: rewrites a self-intersecting path (crossing
+  or coincident subpaths, figure-eights, cubic double points, raw offset/stroke
+  outlines) as a crossing-free `fillRule: 'nonzero'` path bounding the same filled
+  region, read under the input's own fill rule. Doubled edges collapse to one copy
+  under nonzero and cancel under evenodd; overlap connectors from raw strokes
+  disappear. Idempotent on its own output.
 
 ## Rasterization (F4)
 

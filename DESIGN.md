@@ -220,6 +220,37 @@ Corpus rule: boolean golden cases assert **region observables** (containment,
 subpath counts, coverage sums) — never the rechained boundary's segment order or
 counts, which may legitimately differ between ports.
 
+### Self-union: `simplify` (item D)
+
+`simplify(path)` rewrites a self-intersecting path — crossing or coincident
+subpaths, figure-eights, cubic double points, raw offset/stroke outlines — as a
+crossing-free `nonzero` path over the same filled region (read under the input's
+own rule). Same skeleton as the binary engine, with per-piece side classification
+replacing the midpoint containment test:
+
+1. **Self-cut** (`cutSelfPath`): every boundary segment split against every *other*
+   boundary segment of the same path, plus its own double points
+   (`segmentSelfIntersections` — only cubics can self-cross; found by splitting and
+   cross-intersecting halves, recursing only into halves whose hodograph control
+   vectors do *not* share an open half-plane, a cheap self-simplicity certificate).
+2. **Classify by side**: a piece is a region boundary iff filledness flips across
+   it — sampled at midpoint ± ε·normal against the input region (ε piece-scaled,
+   floored well above `EPS_ON`). Kept pieces are oriented **fill-on-the-left**
+   (= winding +1 under `windingAt`'s sign convention); pieces with equal filledness
+   on both sides (interior seams, evenodd double covers, stroke overlap connectors)
+   drop. Coincident piece groups — cutting aligns doubled edges 1:1 — are decided
+   once through a single representative.
+3. **Rechain** with the same sharpest-left-turn rule (a bowtie yields two lobes,
+   not one figure-eight loop).
+
+`booleanPath` runs a conservative probe (`pathSelfIntersects`: interior crossings,
+coincident stretches, cubic double points, and non-adjacent endpoint contact — a
+shared vertex may be a genuine crossing; false positives cost time, never
+correctness) and self-unions only operands that need it; clean inputs keep the
+cheap per-loop `normalize` path. Known limits: degenerate retracing cubics
+(collinear back-and-forth within one segment) are not detected, and side sampling
+inherits the engine-wide near-tangency margin assumptions.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -236,9 +267,12 @@ counts, which may legitimately differ between ports.
   rasterization, cross-validated against supersampling.
 - **Phase 6 (done):** F5 offset (`offsetSegment`/`offsetSubpath`/`offsetPath`) and
   `stroke`-to-path, plus kernel curvature/reversal utilities.
-- **Phase 7 (stages A–C done):** F6 full intersection contract
-  (`intersectSegments`), `cutPath`, and the boolean engine
+- **Phase 7 (done, incl. stretch):** F6 full intersection contract
+  (`intersectSegments`), `cutPath`, the boolean engine
   (`booleanPath`/`union`/`intersection`/`difference`/`xor`) with degeneracy suite
-  (shared/partial edges, corner and tangential contact, identical, nested) and
-  corpus `boolean.json`. 261 tests passing.
-- **Next (stretch):** F6 item D — `simplify` self-union.
+  (shared/partial edges, corner and tangential contact, identical, nested), and
+  `simplify` self-union (self-cut + side classification + coincident dedup) with
+  auto-simplifying booleans behind the `pathSelfIntersects` probe; corpus
+  `boolean.json`. 284 tests passing.
+- **Next:** per brief §10 — F7 nearest path-to-path, then F8 fill-between,
+  F9 spiro conversion.

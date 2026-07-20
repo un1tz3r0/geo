@@ -105,6 +105,7 @@ test('public API exposes the boolean/cut surface (Phase 7, F6)', () => {
     'intersection',
     'difference',
     'xor',
+    'simplify',
   ]) {
     assert.ok(name in api, `missing export: ${name}`);
   }

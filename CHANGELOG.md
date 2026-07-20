@@ -5,6 +5,24 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-20
 
 ### Added
+- **Phase 7 stage D — F6 `simplify` (self-union):**
+  - `simplify(path)` — rewrites a self-intersecting path (crossing/coincident
+    subpaths, figure-eights, cubic double points, raw offset/stroke outlines) as a
+    crossing-free `nonzero` path over the same region: self-cut, keep pieces where
+    filledness flips across midpoint ± ε·normal oriented fill-left, decide
+    coincident (doubled-edge) groups through one representative, rechain.
+  - cut.js self machinery: `segmentSelfIntersections` (cubic double points via
+    half-split recursion gated by a hodograph half-plane self-simplicity test),
+    `cutSelfPath`, and the conservative `pathSelfIntersects` probe.
+  - `booleanPath` now auto-simplifies self-intersecting operands (probe-gated fast
+    path keeps clean inputs on the per-loop `normalize` route).
+  - Acceptance (per plan): `simplify(stroke(...))` on the elbow/closed-square cases
+    removes inner-corner overlap loops and preserves raster coverage.
+### Changed
+- Rechaining (booleans + simplify) resolves multi-valent crossing nodes by the
+  sharpest-left-turn rule — minimal fill-left loops, deterministic output (a bowtie
+  simplifies to two lobes rather than one figure-eight loop).
+  Tests: **284 passing** (simplify suite, self-cut suite, corpus `simplify.*` ops).
 - **Phase 7 stage C — F6 boolean engine (`src/core/boolean.js`):**
   - `booleanPath(a, b, op)` + `union`/`intersection`/`difference`/`xor` — classify +
     rechain engine: inputs implicitly closed and orientation-normalized to an

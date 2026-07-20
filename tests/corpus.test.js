@@ -20,7 +20,7 @@ import { windingAt, containsPoint } from '../src/core/winding.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
 import { samplePath } from '../src/core/sample.js';
 import { pathBoundingBox, path } from '../src/core/path.js';
-import { booleanPath } from '../src/core/boolean.js';
+import { booleanPath, simplify } from '../src/core/boolean.js';
 import { offsetPath } from '../src/core/offset.js';
 import { stroke } from '../src/core/stroke.js';
 import { rasterize } from '../src/raster/rasterize.js';
@@ -31,10 +31,10 @@ const corpusDir = join(here, 'corpus');
 // The first segment of the first subpath of a parsed `d` string.
 const firstSeg = (d) => parsePath(d).subpaths[0].segments[0];
 
+const withRule = (d, rule) => (rule ? path(parsePath(d).subpaths, { fillRule: rule }) : parsePath(d));
+
 // Boolean corpus case: input = A's `d`, args = { other, boolOp, fillRule?, otherFillRule? }.
 function corpusBoolean(input, args) {
-  const withRule = (d, rule) =>
-    rule ? path(parsePath(d).subpaths, { fillRule: rule }) : parsePath(d);
   return booleanPath(withRule(input, args.fillRule), withRule(args.other, args.otherFillRule), args.boolOp);
 }
 
@@ -64,6 +64,11 @@ const OPS = {
   'boolean.subpathCount': (input, args) => corpusBoolean(input, args).subpaths.length,
   'boolean.coverageSum': (input, args) =>
     rasterize(corpusBoolean(input, args), args.raster).data.reduce((a, b) => a + b, 0),
+  // F6 simplify (self-union); same region-observable rule, args (incl. fillRule) optional.
+  'simplify.contains': (input, args) => containsPoint(simplify(withRule(input, args.fillRule)), args.q),
+  'simplify.subpathCount': (input, args = {}) => simplify(withRule(input, args.fillRule)).subpaths.length,
+  'simplify.coverageSum': (input, args) =>
+    rasterize(simplify(withRule(input, args.fillRule)), args.raster).data.reduce((a, b) => a + b, 0),
   // F5. Offset/stroke expectations are geometric observables (bbox, containment,
   // coverage) — never segment counts, which legitimately differ between ports.
   'offset.boundingBox': (input, args) =>

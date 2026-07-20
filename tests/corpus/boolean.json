@@ -3,14 +3,24 @@
     "id": "bool-union-overlap-squares-one-loop",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M5 5 L15 5 L15 15 L5 15 Z", "boolOp": "union" },
+    "args": {
+      "other": "M5 5 L15 5 L15 15 L5 15 Z",
+      "boolOp": "union"
+    },
     "expected": 1
   },
   {
     "id": "bool-union-overlap-squares-contains-overlap",
     "op": "boolean.contains",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M5 5 L15 5 L15 15 L5 15 Z", "boolOp": "union", "q": { "x": 7, "y": 7 } },
+    "args": {
+      "other": "M5 5 L15 5 L15 15 L5 15 Z",
+      "boolOp": "union",
+      "q": {
+        "x": 7,
+        "y": 7
+      }
+    },
     "expected": true
   },
   {
@@ -20,7 +30,18 @@
     "args": {
       "other": "M5 5 L15 5 L15 15 L5 15 Z",
       "boolOp": "union",
-      "raster": { "width": 32, "height": 32, "transform": { "a": 2, "b": 0, "c": 0, "d": 2, "e": 0, "f": 0 } }
+      "raster": {
+        "width": 32,
+        "height": 32,
+        "transform": {
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "e": 0,
+          "f": 0
+        }
+      }
     },
     "expected": 700,
     "tol": 0.01
@@ -32,7 +53,18 @@
     "args": {
       "other": "M5 5 L15 5 L15 15 L5 15 Z",
       "boolOp": "intersect",
-      "raster": { "width": 32, "height": 32, "transform": { "a": 2, "b": 0, "c": 0, "d": 2, "e": 0, "f": 0 } }
+      "raster": {
+        "width": 32,
+        "height": 32,
+        "transform": {
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "e": 0,
+          "f": 0
+        }
+      }
     },
     "expected": 100,
     "tol": 0.01
@@ -44,7 +76,18 @@
     "args": {
       "other": "M5 5 L15 5 L15 15 L5 15 Z",
       "boolOp": "difference",
-      "raster": { "width": 32, "height": 32, "transform": { "a": 2, "b": 0, "c": 0, "d": 2, "e": 0, "f": 0 } }
+      "raster": {
+        "width": 32,
+        "height": 32,
+        "transform": {
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "e": 0,
+          "f": 0
+        }
+      }
     },
     "expected": 300,
     "tol": 0.01
@@ -56,7 +99,18 @@
     "args": {
       "other": "M5 5 L15 5 L15 15 L5 15 Z",
       "boolOp": "xor",
-      "raster": { "width": 32, "height": 32, "transform": { "a": 2, "b": 0, "c": 0, "d": 2, "e": 0, "f": 0 } }
+      "raster": {
+        "width": 32,
+        "height": 32,
+        "transform": {
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "e": 0,
+          "f": 0
+        }
+      }
     },
     "expected": 600,
     "tol": 0.01
@@ -65,70 +119,120 @@
     "id": "bool-xor-overlap-squares-hole",
     "op": "boolean.contains",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M5 5 L15 5 L15 15 L5 15 Z", "boolOp": "xor", "q": { "x": 7, "y": 7 } },
+    "args": {
+      "other": "M5 5 L15 5 L15 15 L5 15 Z",
+      "boolOp": "xor",
+      "q": {
+        "x": 7,
+        "y": 7
+      }
+    },
     "expected": false
   },
   {
     "id": "bool-intersect-disjoint-empty",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M20 0 L30 0 L30 10 L20 10 Z", "boolOp": "intersect" },
+    "args": {
+      "other": "M20 0 L30 0 L30 10 L20 10 Z",
+      "boolOp": "intersect"
+    },
     "expected": 0
   },
   {
     "id": "bool-union-disjoint-two-loops",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M20 0 L30 0 L30 10 L20 10 Z", "boolOp": "union" },
+    "args": {
+      "other": "M20 0 L30 0 L30 10 L20 10 Z",
+      "boolOp": "union"
+    },
     "expected": 2
   },
   {
     "id": "bool-difference-nested-two-loops",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M3 3 L7 3 L7 7 L3 7 Z", "boolOp": "difference" },
+    "args": {
+      "other": "M3 3 L7 3 L7 7 L3 7 Z",
+      "boolOp": "difference"
+    },
     "expected": 2
   },
   {
     "id": "bool-difference-nested-hole",
     "op": "boolean.contains",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M3 3 L7 3 L7 7 L3 7 Z", "boolOp": "difference", "q": { "x": 5, "y": 5 } },
+    "args": {
+      "other": "M3 3 L7 3 L7 7 L3 7 Z",
+      "boolOp": "difference",
+      "q": {
+        "x": 5,
+        "y": 5
+      }
+    },
     "expected": false
   },
   {
     "id": "bool-difference-identical-empty",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M0 0 L10 0 L10 10 L0 10 Z", "boolOp": "difference" },
+    "args": {
+      "other": "M0 0 L10 0 L10 10 L0 10 Z",
+      "boolOp": "difference"
+    },
     "expected": 0
   },
   {
     "id": "bool-union-shared-edge-one-loop",
     "op": "boolean.subpathCount",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M10 0 L20 0 L20 10 L10 10 Z", "boolOp": "union" },
+    "args": {
+      "other": "M10 0 L20 0 L20 10 L10 10 Z",
+      "boolOp": "union"
+    },
     "expected": 1
   },
   {
     "id": "bool-union-shared-edge-seam-interior",
     "op": "boolean.contains",
     "input": "M0 0 L10 0 L10 10 L0 10 Z",
-    "args": { "other": "M10 0 L20 0 L20 10 L10 10 Z", "boolOp": "union", "q": { "x": 10, "y": 5 } },
+    "args": {
+      "other": "M10 0 L20 0 L20 10 L10 10 Z",
+      "boolOp": "union",
+      "q": {
+        "x": 10,
+        "y": 5
+      }
+    },
     "expected": true
   },
   {
     "id": "bool-union-circles-lens-interior",
     "op": "boolean.contains",
     "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
-    "args": { "other": "M5 4 A3 3 0 0 0 11 4 A3 3 0 0 0 5 4 Z", "boolOp": "union", "q": { "x": 6, "y": 4 } },
+    "args": {
+      "other": "M5 4 A3 3 0 0 0 11 4 A3 3 0 0 0 5 4 Z",
+      "boolOp": "union",
+      "q": {
+        "x": 6,
+        "y": 4
+      }
+    },
     "expected": true
   },
   {
     "id": "bool-difference-circles-lens-removed",
     "op": "boolean.contains",
     "input": "M1 4 A3 3 0 0 0 7 4 A3 3 0 0 0 1 4 Z",
-    "args": { "other": "M5 4 A3 3 0 0 0 11 4 A3 3 0 0 0 5 4 Z", "boolOp": "difference", "q": { "x": 6, "y": 4 } },
+    "args": {
+      "other": "M5 4 A3 3 0 0 0 11 4 A3 3 0 0 0 5 4 Z",
+      "boolOp": "difference",
+      "q": {
+        "x": 6,
+        "y": 4
+      }
+    },
     "expected": false
   },
   {
@@ -139,7 +243,10 @@
       "other": "M0 0 L5 0 L5 10 L0 10 Z",
       "boolOp": "intersect",
       "fillRule": "evenodd",
-      "q": { "x": 4, "y": 5 }
+      "q": {
+        "x": 4,
+        "y": 5
+      }
     },
     "expected": false
   },
@@ -151,7 +258,77 @@
       "other": "M0 0 L5 0 L5 10 L0 10 Z",
       "boolOp": "intersect",
       "fillRule": "evenodd",
-      "q": { "x": 1, "y": 5 }
+      "q": {
+        "x": 1,
+        "y": 5
+      }
+    },
+    "expected": true
+  },
+  {
+    "id": "simplify-bowtie-two-lobes",
+    "op": "simplify.subpathCount",
+    "input": "M0 0 L10 10 L10 0 L0 10 Z",
+    "expected": 2
+  },
+  {
+    "id": "simplify-bowtie-area",
+    "op": "simplify.coverageSum",
+    "input": "M0 0 L10 10 L10 0 L0 10 Z",
+    "args": {
+      "raster": {
+        "width": 24,
+        "height": 24,
+        "transform": {
+          "a": 2,
+          "b": 0,
+          "c": 0,
+          "d": 2,
+          "e": 0,
+          "f": 0
+        }
+      }
+    },
+    "expected": 200,
+    "tol": 0.01
+  },
+  {
+    "id": "simplify-doubled-loops-nonzero-dedupes",
+    "op": "simplify.subpathCount",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M0 0 L10 0 L10 10 L0 10 Z",
+    "expected": 1
+  },
+  {
+    "id": "simplify-doubled-loops-evenodd-cancels",
+    "op": "simplify.subpathCount",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M0 0 L10 0 L10 10 L0 10 Z",
+    "args": {
+      "fillRule": "evenodd"
+    },
+    "expected": 0
+  },
+  {
+    "id": "simplify-evenodd-overlap-hole-survives",
+    "op": "simplify.contains",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z M5 5 L15 5 L15 15 L5 15 Z",
+    "args": {
+      "fillRule": "evenodd",
+      "q": {
+        "x": 7,
+        "y": 7
+      }
+    },
+    "expected": false
+  },
+  {
+    "id": "simplify-loop-cubic-keeps-loop-interior",
+    "op": "simplify.contains",
+    "input": "M0 0 C3 3 -2 3 1 0 Z",
+    "args": {
+      "q": {
+        "x": 0.5,
+        "y": 1.5
+      }
     },
     "expected": true
   }
