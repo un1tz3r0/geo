@@ -115,6 +115,25 @@ the boolean engine (F6).
   (SVG). Open subpaths become one closed outline (two offset sides + two caps);
   closed subpaths become two opposite-winding boundaries (an annulus).
 
+## Intersections / cut / booleans (F6)
+
+- `intersectSegments(a, b) → {points, overlaps}` — every intersection of two
+  segments: transversal or tangential points `{tA, tB, point, tangential}` plus
+  coincident stretches `{tA0, tA1, tB0, tB1}`. Closed forms where they exist
+  (line/line, line/quad, line/cubic, line/arc, circle/circle incl. coincident
+  overlaps); other pairs via exact-bbox subdivision + Newton. Parameters snap to
+  exact 0/1.
+- `cutPath(a, b) → Path` — a's drawn geometry with every boundary segment split at
+  its intersections with b's boundary (implicit closing chords materialized on both
+  sides). Same region, refined boundary.
+- `booleanPath(a, b, op) → Path` with `op ∈ {'union','intersect','difference','xor'}`
+  — boolean combination of the two filled regions, each read under its own carried
+  fill rule (open subpaths implicitly closed; evenodd inputs supported). Result is
+  always `fillRule: 'nonzero'` with additive boundary orientation (holes wound
+  opposite); shared/coincident edges, tangential contact, identical and nested
+  shapes handled per the op table in DESIGN.md. Convenience wrappers:
+  `union(a, b)`, `intersection(a, b)`, `difference(a, b)` (= a − b), `xor(a, b)`.
+
 ## Rasterization (F4)
 
 - `rasterize(path, {width, height, mode?, fillRule?, transform?, samples?, ySamples?,

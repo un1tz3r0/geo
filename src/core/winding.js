@@ -48,7 +48,13 @@ function bisectMonotone(evalY, ta, tb, ya, yb, qy) {
 }
 
 // Half-open monotone counting rule (see header). ya/yb are the piece's endpoint ys.
+// Endpoint ys within EPS_COINCIDENT of the ray are snapped onto it first: pieces
+// produced by cutting/splitting (Phase 7 booleans) carry junction vertices that are
+// equal only to rebuild accuracy, and the exactly-once vertex tie-break relies on the
+// two adjacent pieces agreeing on the shared y.
 function pieceCounts(ya, yb, qy) {
+  if (Math.abs(ya - qy) <= EPS_COINCIDENT) ya = qy;
+  if (Math.abs(yb - qy) <= EPS_COINCIDENT) yb = qy;
   if (ya === yb) return false;
   return yb > ya ? ya <= qy && qy < yb : yb <= qy && qy < ya;
 }

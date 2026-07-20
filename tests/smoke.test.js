@@ -96,6 +96,36 @@ test('public API exposes the offset/stroke surface (Phase 6, F5)', () => {
   assert.ok(api.containsPoint(outline, vec2(2, 0)));
 });
 
+test('public API exposes the boolean/cut surface (Phase 7, F6)', () => {
+  for (const name of [
+    'intersectSegments',
+    'cutPath',
+    'booleanPath',
+    'union',
+    'intersection',
+    'difference',
+    'xor',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { vec2, line, subpath, path } = api;
+  const square = (x, y, s) =>
+    path([
+      subpath(
+        [
+          line(vec2(x, y), vec2(x + s, y)),
+          line(vec2(x + s, y), vec2(x + s, y + s)),
+          line(vec2(x + s, y + s), vec2(x, y + s)),
+          line(vec2(x, y + s), vec2(x, y)),
+        ],
+        { closed: true },
+      ),
+    ]);
+  const u = api.union(square(0, 0, 10), square(5, 5, 10));
+  assert.equal(u.fillRule, 'nonzero');
+  assert.ok(api.containsPoint(u, vec2(7, 7)));
+});
+
 test('public API exposes the raster + winding surface (Phase 3)', () => {
   for (const name of [
     'rasterize',

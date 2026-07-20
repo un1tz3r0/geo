@@ -2,6 +2,27 @@
 
 All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 
+## 2026-07-20
+
+### Added
+- **Phase 7 stage C — F6 boolean engine (`src/core/boolean.js`):**
+  - `booleanPath(a, b, op)` + `union`/`intersection`/`difference`/`xor` — classify +
+    rechain engine: inputs implicitly closed and orientation-normalized to an
+    additive-winding nonzero equivalent (evenodd inputs with same-wound holes
+    supported; redundant loops dropped), cut at mutual intersections (`cutPath`),
+    pieces classified at their midpoints by exact winding / nearest-point
+    coincidence, kept/dropped/reversed per the op table (DESIGN.md), and greedily
+    rechained into closed loops. Output always `fillRule: 'nonzero'`.
+  - `windingAt` piece counting now snaps endpoint ys within `EPS_COINCIDENT` of the
+    ray onto it, so junction vertices rebuilt by cutting still count exactly once.
+  - Tests: exact/property suites (areas, containment, inclusion–exclusion on circle
+    unions, pixel-consistency oracle) + degeneracy suite (full/partial shared edges,
+    corner touch, external/internal tangency, identical, nested, evenodd annulus);
+    corpus `tests/corpus/boolean.json` (region observables: containment, subpath
+    counts, coverage sums). Suite: **261 passing**.
+  - Docs: DESIGN.md engine section (normalization, classification, op table,
+    rechaining, output contract), REFERENCE.md F6 section.
+
 ## 2026-07-19
 
 ### Added

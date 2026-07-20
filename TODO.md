@@ -72,11 +72,14 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
 - [x] A2: general curve/curve (bbox subdivision + Newton, tangential flag, overlap
       sampling, dedupe/snap to 0/1); segment.js `intersect` → thin wrapper; corpus
 - [x] B: cut.js `cutPath` (split at sorted params, chord materialized) + tests + corpus
-- [ ] C1: boolean.js classify (midpoint containsPoint, own fill rules) + op table +
-      rechain + `union`/`intersection`/`difference`/`xor` + property/exact tests
-- [ ] C2: degeneracy suite (shared edge, identical, tangential, nested) + corpus
-      boolean.json + docs (DESIGN engine + overlap table, REFERENCE, CHANGELOG)
+- [x] C1: boolean.js classify (midpoint containsPoint, own fill rules) + op table +
+      rechain + `union`/`intersection`/`difference`/`xor` + property/exact tests +
+      loop-orientation normalization (evenodd holes → additive nonzero windings)
+- [x] C2: degeneracy suite (full/partial shared edge, corner touch, identical,
+      tangential ext/int, nested) + corpus boolean.json + docs (DESIGN engine +
+      overlap table, REFERENCE, CHANGELOG)
 - [ ] D (stretch): `simplify` self-union; exit to own phase after 3 stuck attempts
 
 ---
-_Phases 0–6 complete — 185 tests passing (`npm test`). In progress: Phase 7 (F6)._
+_Phases 0–6 complete; Phase 7 stages A–C done — 261 tests passing (`npm test`).
+Remaining: Phase 7 item D (stretch)._

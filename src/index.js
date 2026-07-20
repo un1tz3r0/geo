@@ -76,6 +76,7 @@ export { stroke } from './core/stroke.js';
 // --- boolean ops / cut (F6) ---
 export { intersectSegments } from './core/intersections.js';
 export { cutPath } from './core/cut.js';
+export { booleanPath, union, intersection, difference, xor } from './core/boolean.js';
 
 // --- raster (F4) ---
 export { rasterize } from './raster/rasterize.js';

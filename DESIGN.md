@@ -173,6 +173,53 @@ open ones included — per SVG fill semantics.
   boxes, containment, coverage sums), never segment counts — subdivision granularity
   may legitimately differ between ports.
 
+## Boolean operations (Phase 7, F6)
+
+Engine: **classify + rechain** (chosen over a full half-edge arrangement, per user
+direction): each piece is classified against the *other* path only — no global planar
+graph is built. Pipeline (`src/core/boolean.js`):
+
+1. **Normalize.** Implicitly close every subpath (SVG fill semantics), then reorient
+   loops into an additive-winding `nonzero` equivalent: a loop separating filled from
+   unfilled winds +1 with its fill inside (holes wind −1); a loop with the same
+   filledness on both sides (e.g. the inner loop of a doubly-wound nonzero region)
+   bounds nothing and is dropped. This is what lets **evenodd inputs** — where a hole
+   may run the same direction as its container — feed an engine whose reversal rules
+   assume windings add. Sides are probed a loop-scaled step off one segment midpoint,
+   which classifies the whole loop because a path's own subpaths are assumed
+   mutually non-crossing (self-intersecting inputs are `simplify`'s job — item D).
+2. **Cut** each path at all intersections with the other (`cutPath`). Afterwards no
+   piece crosses the other boundary, so one midpoint classifies the whole piece.
+3. **Classify** each piece at its midpoint by exact winding against the other path:
+   `inside` / `outside`, or — when the midpoint lies within `EPS_ON = 1e-7` of the
+   other boundary (nearest-point query) — a **coincident** (shared-edge) piece,
+   split into `overlapSame` / `overlapOpp` by the tangent dot at the foot point.
+4. **Keep/drop/reverse** per the table (difference = A − B; − marks drop):
+
+   |            | union | intersect | difference | xor     |
+   |------------|-------|-----------|------------|---------|
+   | A outside  | keep  | −         | keep       | keep    |
+   | A inside   | −     | keep      | −          | reverse |
+   | A ovl same | keep  | keep      | −          | −       |
+   | A ovl opp  | −     | −         | keep       | −       |
+   | B outside  | keep  | −         | −          | keep    |
+   | B inside   | −     | keep      | reverse    | reverse |
+   | B overlap  | −     | −         | −          | −       |
+
+   (B's overlap pieces always drop — A's copy represents the shared edge.)
+5. **Rechain** kept pieces greedily by endpoint proximity (`EPS_LINK = 1e-6`) into
+   closed subpaths; degenerate pieces (bbox diagonal ≤ `EPS_LINK`) and open remnants
+   drop. At 4-valent crossing nodes the greedy pairing is arbitrary: any pairing
+   encloses the same region under the nonzero rule, which is what the output
+   declares.
+
+Output contract: always `fillRule: 'nonzero'` with boundaries oriented so region
+windings add (outers +1, holes −1 via the reversal rules).
+
+Corpus rule: boolean golden cases assert **region observables** (containment,
+subpath counts, coverage sums) — never the rechained boundary's segment order or
+counts, which may legitimately differ between ports.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -188,5 +235,10 @@ open ones included — per SVG fill semantics.
 - **Phase 5 (done):** analytic (reference, now the default mode) and hybrid
   rasterization, cross-validated against supersampling.
 - **Phase 6 (done):** F5 offset (`offsetSegment`/`offsetSubpath`/`offsetPath`) and
-  `stroke`-to-path, plus kernel curvature/reversal utilities. 185 tests passing.
-- **Next:** F6 boolean ops / cut (per brief §8).
+  `stroke`-to-path, plus kernel curvature/reversal utilities.
+- **Phase 7 (stages A–C done):** F6 full intersection contract
+  (`intersectSegments`), `cutPath`, and the boolean engine
+  (`booleanPath`/`union`/`intersection`/`difference`/`xor`) with degeneracy suite
+  (shared/partial edges, corner and tangential contact, identical, nested) and
+  corpus `boolean.json`. 261 tests passing.
+- **Next (stretch):** F6 item D — `simplify` self-union.
