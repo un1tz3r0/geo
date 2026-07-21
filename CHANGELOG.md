@@ -2,6 +2,26 @@
 
 All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 
+## 2026-07-21
+
+### Added
+- **Planned Phase 11 — F10 corner treatments** (`fillet` / `chamfer` / `unfillet` /
+  `unchamfer`), a feature family missing from the original brief. No code yet; this is
+  the specification. `TODO.md` gains the phase (items H1–H8) plus placeholders for
+  Phase 9 (F7) and Phase 10 (F8) so the numbering is fixed. `DESIGN.md` gains a
+  "Corner treatments" section: the fillet solve (inward-offset seed → 2×2 Newton on the
+  exact tangency system, Jacobian from `curvatureAt`), the named refusal reasons
+  (minimum corner angle, radius vs. feature size, radius vs. local curvature, shared
+  trim budget), the chamfer parameterizations, and the un-fillet detection ladder —
+  shape → tangentialness → evenness of the center offset → range gates → rejection of
+  slowly-varying runs of arc slivers that fit one much larger line or circle
+  (linearized-curve artifacts, not design intent).
+- **`meta` provenance convention** (design decision, applied from Phase 11): segments may
+  carry an optional, advisory `meta` (`origin: 'flatten' | 'offset-fit' | 'fillet' |
+  'chamfer'`, …). Structurally a no-op — no operation may read it to decide geometry;
+  the un-fillet detector uses it only as a hint and must reach the same answer on
+  tag-free imported paths. Documented under DESIGN "Value types".
+
 ## 2026-07-20
 
 ### Added

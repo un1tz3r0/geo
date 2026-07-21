@@ -162,7 +162,74 @@ centers; construction lines dashed in the secondary accent color). HTML + canvas
       files were missing their closing `</script>` tag (browser kept the script in
       the DOM but never executed it — silent blank page).
 
+## Phase 9 — F7 nearest path → path (brief §10)
+- [ ] not yet planned (items lettered F*)
+
+## Phase 10 — F8 fill-between regions (brief §10)
+- [ ] not yet planned (items lettered G*)
+
+## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer
+Plan: `~/.claude/plans/okay-claude-i-d-like-floofy-meadow.md` · scope per user (2026-07-21).
+Missing from the original brief; runs after F7/F8. Forward ops must be *exactly* tangent
+(Newton-polished, not merely offset-approximation-accurate); reverse ops must refuse
+degenerate geometry rather than guess at it.
+- [ ] H1: kernel — `subsegment(seg, t0, t1)` over an *arbitrary* param range, including
+      t<0 / t>1 (Bézier blossom/unsplit, arc theta-range extension, line extrapolation);
+      `meta` convention (optional field, propagated by splitAt/subsegment/reverseSegment,
+      dropped by SVG I/O and booleans); `linearizePath(pth, tol)` marking its output
+      `meta.origin='flatten'`; offsetSegment fit chains marked `origin:'offset-fit'`
+- [ ] H2: `core/corners.js` — `pathCorners(pth)`: every interior junction plus the seam
+      of closed subpaths (via cut.js `boundarySegments`), reporting
+      {subpathIndex, segIndex, point, tangentIn, tangentOut, turn, angle, convexity}
+      + tests (open vs closed, seam, tangent-continuous joints reported with angle≈π)
+- [ ] H3: `core/fillet.js` part 1 — `filletCorner(a, b, radius, opts)`:
+      inward-offset seed → 2×2 Newton on A(ta)+r·n − B(tb)−r·n (Jacobian from
+      `curvatureAt`) → tangency residual ≤ EPS_COINCIDENT; exact closed form for
+      line/line and line/arc; returns {a', arc, b', ta, tb, center} or a skip reason.
+      Arc sweep/turn-sign convention copied from offset.js `joinAtCorner` (`sweep: turn>0`)
+      + per-type-pair test table (16 pairs) asserting |dist(center,curve) − r| and
+      tangent continuity at both joints
+- [ ] H4: fillet part 2 — guards, each with a named reason:
+      `angle-too-shallow` / `angle-too-sharp` (minAngle, default 5°, and near-cusp),
+      `radius-exceeds-feature` (trim arc length > available), `radius-exceeds-curvature`
+      (r ≥ 1/|κ| on a concave neighbor), `budget-shared` (both ends of one segment
+      trimmed; policy `overlap:'clamp'|'skip'|'error'`, default clamp-proportional),
+      `no-solution`; + `verify:'auto'|'always'|'never'` post-probe via `pathSelfIntersects`
+- [ ] H5: `chamferCorner` + path-level ops — chamfer parameterized by
+      `{distance}` (equal arc-length setback, default), `{distances:[d1,d2]}`, or
+      `{radius}` (chord of the equivalent fillet, reusing the H3 solver);
+      `filletPath` / `chamferPath` (radius may be a number or `(corner)=>number|null`,
+      plus a `select` predicate), two-pass plan→budget→apply, never mutating;
+      `planFillets(pth, opts)` / `planChamfers` expose the decision list
+      + tests (polygon exactness, arc-neighbor cases, closed-seam corner, budget
+      conflicts, raster-area sanity, fillRule preserved)
+- [ ] H6: `core/unfillet.js` detection — `findFillets(pth, opts)`:
+      arc-ness (true arc with rx≈ry, or least-squares circle fit to a quad/cubic with a
+      max-deviation check) / line-ness for chamfers; tangent continuity at both joints;
+      **evenness** — center equidistant (=r) from both neighbors with the tangency points
+      at the joints; radiusRange and minAngle gates; `meta.origin` used as a hint only
+      (detection must work on tag-free imported paths)
+      + tests over hand-built and offset/stroke-derived geometry
+- [ ] H7: unfillet — **degenerate-run rejection** (the crux): group maximal runs of
+      adjacent candidates; reject a run when radii vary slowly, sweeps are small
+      (≤ sliverAngle, default 15°), interleaved spans are short relative to r, and the
+      run's joint polyline fits a single line or a single circle within `fitTolerance`
+      → reason `linearization-run`; plus single-candidate `sliver` rejection
+      + tests: a linearized circle with tiny fillets is left untouched; a genuine
+      3-corner rounded polygon is not; near-threshold cases both ways
+- [ ] H8: unfillet — removal + API: extend both neighbors with `subsegment` beyond
+      [0,1] (budget `extendFactor`, default 4× the fillet chord), meet via
+      `intersectSegments`, require the corner on the outside of the removed arc, trim
+      and rechain; `unfilletPath` / `unchamferPath` (+ combined `uncornerPath`);
+      round-trip tests (`unfillet(fillet(poly,r)) ≈ poly` exactly for polygons,
+      `fillet(unfillet(x),r) ≈ x`, idempotence, `unfillet(stroke(round-join))` →
+      mitered outline — documented behaviour); index exports + layering smoke test;
+      corpus `corners.json`; demo `examples/corners.html` (X8: draggable polygon/curve,
+      live radius slider, skipped-corner reasons drawn as construction annotations,
+      unfillet toggle); DESIGN/REFERENCE/CHANGELOG
+
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
 Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
-Next: F7 nearest path-to-path, F8 fill-between (brief §10)._
+Next: F7 nearest path-to-path (Phase 9) → F8 fill-between (Phase 10) → F10 corner
+treatments (Phase 11, added 2026-07-21)._

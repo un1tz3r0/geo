@@ -57,6 +57,30 @@ divergence between targets as "always a copy".
   The fill rule is carried on the Path (SVG semantics); ops read it by default with a
   per-call override.
 
+### Optional `meta` — advisory provenance (decided 2026-07-21, used from Phase 11)
+
+A segment may carry an **optional** `meta` object recording where it came from, e.g.
+`{ origin: 'flatten' | 'offset-fit' | 'fillet' | 'chamfer', … }` plus op-specific fields
+(a fillet arc records its `radius` and the corner it replaced). Rules:
+
+- **Structurally a no-op.** No geometric operation may read `meta` to decide geometry.
+  Nothing breaks if it is absent — and it is absent on anything parsed from SVG.
+- **Advisory only.** The one consumer is the un-fillet detector (F10), which uses it as
+  a *hint* (fast-accept a segment we generated, fast-reject a linearization artifact).
+  Detection must still reach the same answer geometrically on tag-free input; the hint
+  changes speed and confidence, never correctness.
+- **Propagation:** `splitAt` / `subsegment` / `reverseSegment` carry it through (the
+  pieces of a fillet arc are still fillet arcs). Producers of *new* geometry set it:
+  `linearizePath` → `'flatten'`, `offsetSegment`'s fitted cubic chains → `'offset-fit'`,
+  the F10 operators → `'fillet'` / `'chamfer'`.
+- **Dropped** by SVG serialization (no representation) and by the boolean engine and
+  `cutPath` (pieces of a boolean result have no meaningful single origin).
+- Equality/comparison in tests ignores `meta`. It is not part of a segment's identity.
+
+The motivation is the F10 hazard: a curve that was **linearized and then filleted** is
+locally indistinguishable from a chain of designed fillets. Marking generated geometry at
+production time gives the detector ground truth wherever we produced the path ourselves.
+
 ## Construction
 
 Functional constructors only — `vec2`, `line`, `quad`, `cubic`, `arc`, `subpath`, `path`.
@@ -291,6 +315,68 @@ is kept semantically identical so knot behavior matches FontForge.
   nearest-point Hausdorff), never structural or byte equality. Corpus cases use
   containment probes away from the boundary and deviation-vs-zero observables.
 
+## Corner treatments (Phase 11, F10) — planned
+
+Not in the original brief; added 2026-07-21. Four operators, two directions.
+
+### Forward: `fillet` / `chamfer`
+
+A fillet of radius `r` at the junction of consecutive segments `A`, `B` is the circle of
+radius `r` tangent to both, on the inside of the turn. Solve, in order:
+
+1. **Seed** — offset both neighbors inward by `r` (`offsetSegment`, exact for line and
+   circular arc, fitted cubics otherwise) and intersect the two chains
+   (`intersectSegments`); take the hit nearest the corner as the trial center.
+2. **Polish** — 2×2 Newton on the exact tangency system
+   `A(ta) + r·n_A(ta) − B(tb) − r·n_B(tb) = 0`, whose Jacobian columns are
+   `A'(ta)·(1 − r·κ_A(ta))` and `−B'(tb)·(1 − r·κ_B(tb))` (Frenet, with the library's
+   left-normal and signed-`curvatureAt` conventions). This is what makes the result
+   *exactly* tangent rather than as-accurate-as-the-offset-approximation.
+3. **Emit** — `subsegment(A, 0, ta)`, the arc `A(ta) → B(tb)` (`sweep: turn > 0`, matching
+   `joinAtCorner` in `offset.js`; `largeArc` is always false because a gated corner turns
+   by less than π), `subsegment(B, tb, 1)`.
+
+A chamfer runs the same trim search but bridges with a line; it is parameterized by
+setback distance (arc length, equal by default), by an explicit pair, or by the chord of
+the equivalent fillet.
+
+**Guards.** A corner treatment that silently clobbers geometry is worse than one that
+declines, so every refusal has a name and is reported by `planFillets`:
+`angle-too-shallow` / `angle-too-sharp` (the minimum corner angle — below it the "corner"
+is discretization noise or a cusp), `radius-exceeds-feature` (the trim would consume more
+arc length than a neighbor has), `radius-exceeds-curvature` (`r ≥ 1/|κ|` on a concave
+neighbor, where the inward offset degenerates), `budget-shared` (both ends of one short
+segment want it — clamped proportionally, or skipped), `no-solution`. A
+`pathSelfIntersects` post-probe catches whatever the local guards miss.
+
+### Reverse: `unfillet` / `unchamfer`
+
+Detection ladder per interior segment `F` with neighbors `P`, `N`:
+
+1. **Shape** — `F` is a circular arc (`rx ≈ ry`), or a quad/cubic that a least-squares
+   circle fits within tolerance (how most exporters write fillets), or a straight bridge
+   (chamfer case).
+2. **Tangentialness** — tangent-continuous with `P` at `t=0` and `N` at `t=1`.
+3. **Evenness** — the center is equidistant (`= r`) from both neighbors, with the
+   tangency points *at* the joints. This is the "placed evenly between its two
+   neighbors" criterion, in both center offset and tangency.
+4. **Range gates** — radius within `[rmin, rmax]`; the reconstructed corner must turn by
+   at least `minAngle` (a near-straight reconstruction means there was no corner).
+5. **Degenerate-run rejection** — the crux. Runs of small arc slivers with slowly-varying
+   radii, short interleaved spans, and a joint polyline that fits a *single* much larger
+   line or circle within tolerance are **linearization artifacts**, not design intent:
+   rejected as `linearization-run`. `meta.origin` (see Value types) short-circuits this
+   wherever we produced the path ourselves, but the geometric test stands alone.
+
+Removal extends `P` and `N` past their endpoints (`subsegment` with parameters outside
+`[0,1]` — Bézier unsplit / arc theta extension), meets them with `intersectSegments`, and
+requires the recovered corner to lie on the outside of the removed arc within a bounded
+extension budget. Round-trip is exact for polygons: `unfillet(fillet(poly, r)) = poly`.
+
+Note that a round stroke join *is* a fillet by this definition, so `unfillet` converts a
+round-joined outline to a mitered one — correct, and a documented behaviour rather than
+a bug.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -317,5 +403,7 @@ is kept semantically identical so knot behavior matches FontForge.
 - **Phase 8 (done):** F9 spiro ↔ SVG (moved ahead of F7/F8 per user) —
   `spiroToPath` (solver + emission, all FF knot types) and `pathToSpiro`
   (deviation-driven fitting), tolerance-contract tests. 318 tests passing.
-- **Next:** interactive example apps (separate sessions), then per brief §10 —
-  F7 nearest path-to-path, F8 fill-between.
+- **Examples (done):** interactive demo gallery under `examples/` (X1–X7).
+- **Next:** F7 nearest path-to-path (Phase 9), F8 fill-between (Phase 10) per brief §10,
+  then F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer, added
+  2026-07-21; see the section above).
