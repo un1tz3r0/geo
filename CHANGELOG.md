@@ -16,6 +16,21 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
   shape → tangentialness → evenness of the center offset → range gates → rejection of
   slowly-varying runs of arc slivers that fit one much larger line or circle
   (linearized-curve artifacts, not design intent).
+- **Planned Phase 12 — F11 centerline recovery ("unstroke")**, the inverse of `stroke`:
+  recover the centerline path and stroke width from a stroked outline. Spec only.
+  Constant width per stroke with a caller-supplied `widthRange` as the search bracket;
+  arbitrary artwork accepted and segmented into stroke-like regions, with everything
+  unexplained handed back as a `residual` rather than guessed at; report includes the
+  detected cap/join styles so re-stroking reproduces the input. Width is cross-checked by
+  two independent estimators (boundary-pair distance histogram, and linear extrapolation
+  of eroded area to zero at `r = w/2`); segment-pair reconstruction is exact for parallel
+  lines and concentric arcs. TODO items J1–J9 (J9 = variable-width stretch), DESIGN
+  section added.
+- **Hoisted requirements** recorded on Phase 9 (F7) and Phase 11 (F10) so Phase 12 is
+  assembled from finished parts: F7's sub-feature interval witness becomes an exported
+  matched-pair primitive; F10 exports `subsegment` and `meetExtended` as independently
+  tested helpers, and `unfilletPath` accepts a fixed target radius (a stroke's round
+  joins are fillets of radius `w/2`).
 - **`meta` provenance convention** (design decision, applied from Phase 11): segments may
   carry an optional, advisory `meta` (`origin: 'flatten' | 'offset-fit' | 'fillet' |
   'chamfer'`, …). Structurally a no-op — no operation may read it to decide geometry;

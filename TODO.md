@@ -164,6 +164,12 @@ centers; construction lines dashed in the secondary accent color). HTML + canvas
 
 ## Phase 9 — F7 nearest path → path (brief §10)
 - [ ] not yet planned (items lettered F*)
+- **Hoisted requirement (for Phase 12, F11):** the sub-feature *interval* witness
+  (`{segIndex, t0, t1}`, brief §5) is exactly the "these two boundary stretches run
+  equidistant and anti-parallel" primitive that centerline recovery needs. Design it as
+  a reusable, exported primitive — not an internal detail of the distance query — and
+  include an "opposite point" query (inward-normal ray from a boundary location to its
+  first re-hit, with the anti-parallel test) in the same module.
 
 ## Phase 10 — F8 fill-between regions (brief §10)
 - [ ] not yet planned (items lettered G*)
@@ -227,9 +233,75 @@ degenerate geometry rather than guess at it.
       corpus `corners.json`; demo `examples/corners.html` (X8: draggable polygon/curve,
       live radius slider, skipped-corner reasons drawn as construction annotations,
       unfillet toggle); DESIGN/REFERENCE/CHANGELOG
+- **Hoisted requirements (for Phase 12, F11):** `subsegment` (H1) and the
+  extend-and-meet step of H8 must be exported as named, independently-tested helpers
+  (`subsegment`, `meetExtended(a, b, opts)`) rather than living inside `unfilletPath` —
+  centerline recovery re-uses both to consume miter/bevel joins. Likewise `unfilletPath`
+  must accept a fixed target radius, since removing a stroke's round joins is exactly
+  "unfillet at radius w/2".
+
+## Phase 12 — F11 centerline recovery ("unstroke")
+Plan: this session (2026-07-21). Recover the original centerline path **and** stroke
+width from a stroked outline — the inverse of `stroke`. Constant width per stroke, with
+`widthRange` bracketing the search; arbitrary artwork accepted (segmented into
+stroke-like regions plus an unexplained residual); full report incl. detected cap/join
+styles. Runs after F10 and is assembled from finished parts (see the hoist notes above).
+Items lettered J1–J8.
+- [ ] J1: kernel + shared primitives — exact `pathArea(pth)` (Green's theorem, closed
+      form per segment type; arc via center form) + tests; `matchOpposite(pth, loc, opts)`
+      built on the F7 interval witness: inward-normal ray → first boundary re-hit,
+      returning {opposite, distance, antiparallel, tangentAngleError}
+- [ ] J2: width estimation — two independent estimators, cross-checked, both clamped to
+      `widthRange`: (a) **pair histogram** — sample the boundary by arc length, match
+      opposites, take the sharp mode of the distance distribution; (b) **erosion** —
+      area of `simplify(offsetPath(outline, −r))` is linear in r for a constant-width
+      stroke and reaches 0 at r = w/2, so fit and extrapolate. Disagreement beyond
+      tolerance lowers `confidence` / rejects the region + tests on known widths
+- [ ] J3: region segmentation — split arbitrary input into connected filled regions
+      (subpath containment/annulus topology + booleans); a region is stroke-like when a
+      high fraction of its boundary length matches at a consistent distance inside
+      `widthRange`. Multiple modes → multiple strokes of different widths. Everything
+      unmatched or inconsistent goes to `residual` (never guessed at)
+      + tests (two strokes of different widths + a filled blob in one input)
+- [ ] J4: exact centerline reconstruction from matched **segment** pairs (not just
+      sampled points): parallel line pair → midline (exact); concentric circular arcs
+      (radii r ± w/2) → arc of radius r (exact); anything else → cubic chain fitted to
+      the sampled midpoints within tolerance (hoist the subdivide-and-fit helper out of
+      `offset.js` `fitCandidate`/`fitError` rather than writing a third fitter)
+      + tests asserting exactness for line/arc pairs and deviation bounds otherwise
+- [ ] J5: cap & join consumption + classification — round cap (semicircle r = w/2
+      centered on the centerline endpoint), butt (single perpendicular line of length
+      ≈ w), square (3-run U extending w/2); round join (`unfilletPath` at radius w/2 as a
+      pre-pass — a stroke's round joins *are* fillets), miter (recovered by
+      `meetExtended` on the adjacent centerline pieces, which also implies the
+      `miterLimit`), bevel (short chord, same meet). One cap style and one join style per
+      stroke: vote, report, and downgrade confidence on disagreement
+- [ ] J6: topology & assembly — open stroke = one closed loop traversing sideA/cap/sideB/
+      cap; closed stroke = annulus pair (outer + inner, opposite orientations, exactly
+      what `stroke` emits). Chain matched runs into open/closed centerline subpaths.
+      Branching (self-overlapping strokes whose outline merged) is **not** guessed:
+      reported as `unrecoverable-overlap` in `reasons[]` and routed to `residual`
+- [ ] J7: API — `unstroke(pth, {widthRange, tolerance, caps?, joins?})` →
+      `{strokes:[{centerline, width, caps, joins, miterLimit?, confidence}], residual,
+      reasons[]}`; `centerlinePath(pth, opts)` → Path convenience wrapper;
+      `strokeWidthOf(pth, opts)` → number|null probe. Validation, named failure reasons,
+      no mutation
+- [ ] J8: acceptance + docs — round-trip `unstroke(stroke(p, w, cap, join))` over the
+      **full cap × join matrix** for line/arc/cubic centerlines, open and closed
+      (centerline deviation + width within tolerance, styles reported correctly);
+      re-stroke-and-compare (raster XOR area) as the `confidence` metric and as the
+      acceptance bar; negative tests (filled blob → residual, variable-width ribbon
+      rejected, `simplify`'d self-overlapping stroke → `unrecoverable-overlap`);
+      index exports + layering smoke test; corpus `unstroke.json`; demo
+      `examples/unstroke.html` (X9: draggable centerline → stroke → recovered centerline
+      overlaid, width readout, residual highlighted); DESIGN/REFERENCE/CHANGELOG
+- [ ] J9 (stretch): variable-width recovery — centerline + half-width profile w(s) for
+      ribbons whose distance varies inside `widthRange`. Exit to its own phase after 3
+      stuck attempts (same rule as Phase 7 item D)
 
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
 Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
 Next: F7 nearest path-to-path (Phase 9) → F8 fill-between (Phase 10) → F10 corner
-treatments (Phase 11, added 2026-07-21)._
+treatments (Phase 11) → F11 centerline recovery (Phase 12). Phases 11–12 were added
+2026-07-21; both were absent from the original brief._

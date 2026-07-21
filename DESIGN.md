@@ -377,6 +377,52 @@ Note that a round stroke join *is* a fillet by this definition, so `unfillet` co
 round-joined outline to a mitered one — correct, and a documented behaviour rather than
 a bug.
 
+## Centerline recovery — "unstroke" (Phase 12, F11) — planned
+
+Also absent from the original brief; added 2026-07-21. The inverse of `stroke`: given a
+filled outline, recover the centerline path and the stroke width that produced it.
+
+**Contract.** Width is **constant per stroke**; the caller supplies a `widthRange` that
+brackets the search rather than the answer. Input may be arbitrary artwork, so the
+operator segments it into stroke-like regions and returns everything it could not explain
+as a `residual` path — recovering a plausible-looking centerline for a shape that was
+never a stroke is the failure mode to avoid, so unexplained geometry is handed back
+rather than guessed at. The report carries the detected cap and join styles, so
+re-stroking the result reproduces the input.
+
+**Why it comes last.** Every hard piece already exists by then:
+
+- The matched-pair primitive — "these two boundary stretches run equidistant and
+  anti-parallel" — is F7's sub-feature *interval* witness (brief §5), hoisted into a
+  reusable export.
+- A stroke's round joins **are** fillets of radius `w/2`, so F10's `unfilletPath` removes
+  them, and F10's extend-and-meet recovers a miter or bevel join's centerline corner.
+- Inward `offsetPath` + `simplify` give the erosion used to estimate width.
+
+**Width estimation** runs two independent estimators and cross-checks them, because a
+single one has no way to notice it was handed a non-stroke:
+
+1. *Pair histogram* — sample the boundary by arc length, match each sample to its
+   opposite, and take the sharp mode of the distance distribution. A real stroke has one;
+   a blob has none.
+2. *Erosion* — for a constant-width stroke, `area(erode(r))` is linear in `r` and reaches
+   zero at `r = w/2`, so fit the line and extrapolate. Robust to noise, and it needs an
+   exact `pathArea` (Green's theorem), which the kernel wants anyway.
+
+Disagreement between the two lowers `confidence` or rejects the region outright.
+
+**Reconstruction** pairs boundary *segments*, not just sampled points, so the common
+cases come out exact rather than fitted: two parallel lines at distance `w` give the
+midline exactly; two concentric circular arcs of radii `r ± w/2` give the arc of radius
+`r` exactly. Only genuinely curved pairs fall back to fitting a cubic chain to the
+sampled midpoints — reusing the subdivide-and-fit helper from `offset.js` rather than
+introducing a third fitter.
+
+**Known limit.** A stroke that overlaps itself loses information at the merge: the
+outline no longer has two matched sides there. That is reported as
+`unrecoverable-overlap` and routed to the residual — not reconstructed by
+medial-axis guesswork.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
@@ -405,5 +451,7 @@ a bug.
   (deviation-driven fitting), tolerance-contract tests. 318 tests passing.
 - **Examples (done):** interactive demo gallery under `examples/` (X1–X7).
 - **Next:** F7 nearest path-to-path (Phase 9), F8 fill-between (Phase 10) per brief §10,
-  then F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer, added
-  2026-07-21; see the section above).
+  then F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer) and F11
+  centerline recovery (Phase 12 — "unstroke"). Phases 11–12 were added 2026-07-21 and
+  are absent from the original brief; see the two sections above. F7 and F10 carry
+  hoisted requirements for Phase 12 (interval witness, `subsegment`/`meetExtended`).
