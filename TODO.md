@@ -245,10 +245,13 @@ degenerate geometry rather than guess at it.
       of closed subpaths (via cut.js `boundarySegments`), reporting
       {subpathIndex, segIndex, point, tangentIn, tangentOut, turn, angle, convexity}
       + tests (open vs closed, seam, tangent-continuous joints reported with angle≈π)
-- [ ] H3: `core/fillet.js` part 1 — `filletCorner(a, b, radius, opts)`:
+- [x] H3: `core/fillet.js` part 1 — `filletCorner(a, b, radius, opts)`:
       inward-offset seed → 2×2 Newton on A(ta)+r·n − B(tb)−r·n (Jacobian from
-      `curvatureAt`) → tangency residual ≤ EPS_COINCIDENT; exact closed form for
-      line/line and line/arc; returns {a', arc, b', ta, tb, center} or a skip reason.
+      `curvatureAt`) → tangency residual ≤ EPS_COINCIDENT; returns {a', arc, b', ta, tb,
+      center} or a skip reason. **No separate line/line + line/arc closed form was
+      needed**: `offsetSegment` is exact for lines and circular arcs and
+      `intersectSegments` is closed-form for those pairs, so the seed alone already
+      solves them exactly — a hand-written branch would only duplicate it.
       Arc sweep/turn-sign convention copied from offset.js `joinAtCorner` (`sweep: turn>0`)
       + per-type-pair test table (16 pairs) asserting |dist(center,curve) − r| and
       tangent continuity at both joints
