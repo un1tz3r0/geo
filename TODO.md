@@ -288,11 +288,16 @@ degenerate geometry rather than guess at it.
       bridge between two corners, and a near-regular octagon reads both ways at once. The
       radius range is what separates them (as specified); where it cannot, the detector
       reports both readings instead of picking one.
-- [ ] H7: unfillet — **degenerate-run rejection** (the crux): group maximal runs of
-      adjacent candidates; reject a run when radii vary slowly, sweeps are small
-      (≤ sliverAngle, default 15°), interleaved spans are short relative to r, and the
-      run's joint polyline fits a single line or a single circle within `fitTolerance`
-      → reason `linearization-run`; plus single-candidate `sliver` rejection
+- [x] H7: unfillet — **degenerate-run rejection** (the crux): group maximal runs of
+      adjacent candidates (separated by ≤ `maxGapSegments` untreated segments); reject a
+      run when radii vary slowly, sweeps are small (≤ `sliverAngle`, default 15°), and the
+      run's joint polyline fits a single line or a single circle within `runFitTolerance`
+      → reason `linearization-run`; plus `minRadius` → `sliver`.
+      **Correction to the plan:** "interleaved spans short relative to r" is backwards and
+      was dropped — in a linearize-then-fillet artifact the spans are the polygon's
+      chords, *far longer* than the sliver radii (a 32-gon of r=100 rounded at 1.5 has
+      19-long spans), so requiring short spans made the rejection never fire on the case
+      it exists for. Small sweeps are what keep a rounded hexagon on the design side.
       + tests: a linearized circle with tiny fillets is left untouched; a genuine
       3-corner rounded polygon is not; near-threshold cases both ways
 - [ ] H8: unfillet — removal + API: extend both neighbors with `subsegment` beyond

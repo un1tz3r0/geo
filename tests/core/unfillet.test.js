@@ -6,7 +6,7 @@ import { cubic, quad, line, arc } from '../../src/core/segment.js';
 import { path, subpath } from '../../src/core/path.js';
 import { filletPath, chamferPath } from '../../src/core/corner-ops.js';
 import { stroke } from '../../src/core/stroke.js';
-import { circleOf, findFillets } from '../../src/core/unfillet.js';
+import { circleOf, findFillets, rejectDegenerateRuns } from '../../src/core/unfillet.js';
 import { meetExtended } from '../../src/core/corners.js';
 
 const SQUARE = 'M0 0 L10 0 L10 10 L0 10 Z';
@@ -195,4 +195,87 @@ test('meetExtended: recovers a trimmed corner, and refuses when there was none',
   assert.equal(meetExtended(line(vec2(0, 0), vec2(10, 0)), line(vec2(0, 5), vec2(10, 5))), null);
   // A crossing *inside* the segments is not a recovered corner.
   assert.equal(meetExtended(line(vec2(0, 0), vec2(10, 0)), line(vec2(5, -5), vec2(5, 5))), null);
+});
+
+// --- H7: degenerate-run rejection ---------------------------------------------------------
+
+// A circle flattened to a polygon and then rounded at every vertex — the exact hazard the
+// run analysis exists for. Locally each arc is a perfect fillet.
+function linearizedThenFilleted(radius, sides, filletRadius) {
+  const pts = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * 2 * Math.PI;
+    pts.push(`${(radius * Math.cos(a)).toFixed(6)} ${(radius * Math.sin(a)).toFixed(6)}`);
+  }
+  const polygon = parsePath(`M${pts.join(' L')} Z`);
+  return filletPath(polygon, { radius: filletRadius, minAngle: 0.01 });
+}
+
+test('findFillets: a linearized-then-filleted circle is left alone', () => {
+  const shape = linearizedThenFilleted(100, 32, 1.5);
+  // Locally every one of them is a textbook fillet...
+  const local = findFillets(shape, { runRejection: false });
+  assert.ok(local.filter((f) => f.ok).length >= 24, 'local tests see fillets everywhere');
+
+  // ...and the run analysis rejects the lot: slowly-varying radii, small sweeps, short
+  // spans, and joints that lie on one much larger circle.
+  const analysed = findFillets(shape);
+  assert.equal(analysed.filter((f) => f.ok).length, 0, 'nothing survives run rejection');
+  const rejects = analysed.filter((f) => f.reason === 'linearization-run');
+  assert.ok(rejects.length >= 24, `expected a rejected run, got ${rejects.length}`);
+  assert.ok(rejects[0].runLength >= 3);
+  assert.ok(rejects[0].runFit < 100 * 0.02, `run fit ${rejects[0].runFit}`);
+});
+
+test('findFillets: a linearized-then-filleted straight run is left alone too', () => {
+  // The same artifact along a line rather than a circle: the joints fit a line instead.
+  const zig = parsePath('M0 0 L20 0.02 L40 0 L60 0.02 L80 0 L100 0.02 L100 -20 L0 -20 Z');
+  const shape = filletPath(zig, { radius: 0.8, minAngle: 0.0005 });
+  const analysed = findFillets(shape, { minCornerAngle: 0.0005 });
+  const surviving = analysed.filter((f) => f.ok && f.point && Math.abs(f.center.y) < 1);
+  assert.equal(surviving.length, 0, 'the near-collinear run must not be un-filleted');
+});
+
+test('findFillets: a genuinely rounded polygon survives the run analysis', () => {
+  // Four corners, generous radii, long edges between them: none of the run conditions
+  // hold, so nothing is rejected.
+  const rounded = filletPath(parsePath(SQUARE), { radius: 2 });
+  const analysed = findFillets(rounded);
+  assert.equal(analysed.filter((f) => f.ok).length, 4);
+  assert.ok(analysed.every((f) => f.reason !== 'linearization-run'));
+});
+
+test('findFillets: a rounded hexagon is design, a rounded 32-gon is discretization', () => {
+  // The boundary case, and the reason the rule is a conjunction rather than any single
+  // test: a hexagon's fillets have wide sweeps and long spans between them, so it reads
+  // as design even though its vertices also lie on a circle.
+  const hexagon = linearizedThenFilleted(100, 6, 12);
+  assert.ok(findFillets(hexagon).filter((f) => f.ok).length >= 5, 'a rounded hexagon is design');
+
+  const many = linearizedThenFilleted(100, 32, 1.5);
+  assert.equal(findFillets(many).filter((f) => f.ok).length, 0);
+});
+
+test('rejectDegenerateRuns: each condition can be tuned, and each one alone can save a run', () => {
+  const shape = linearizedThenFilleted(100, 32, 1.5);
+  const raw = findFillets(shape, { runRejection: false });
+  assert.ok(rejectDegenerateRuns(shape, raw).every((f) => !f.ok), 'default: rejected');
+
+  // Requiring a longer run than exists.
+  assert.ok(rejectDegenerateRuns(shape, raw, { runLength: 99 }).some((f) => f.ok));
+  // Accepting only tighter sweeps than these arcs have.
+  assert.ok(rejectDegenerateRuns(shape, raw, { sliverAngle: 0.001 }).some((f) => f.ok));
+  // Refusing to look across the spans between them at all.
+  assert.ok(rejectDegenerateRuns(shape, raw, { maxGapSegments: 0 }).some((f) => f.ok));
+  // Demanding a far tighter fit to the underlying circle.
+  assert.ok(rejectDegenerateRuns(shape, raw, { runFitTolerance: 1e-9 }).some((f) => f.ok));
+});
+
+test('rejectDegenerateRuns: minRadius rejects slivers outright', () => {
+  const rounded = filletPath(parsePath(SQUARE), { radius: 0.05 });
+  const kept = findFillets(rounded);
+  assert.ok(kept.some((f) => f.ok), 'small but legitimate by default');
+  const gated = findFillets(rounded, { minRadius: 0.5 });
+  assert.ok(gated.every((f) => !f.ok));
+  assert.ok(gated.some((f) => f.reason === 'sliver' || f.reason === 'radius-out-of-range'));
 });

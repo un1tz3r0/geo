@@ -155,7 +155,11 @@ function reject(base, reason, extra = {}) {
  * @param {object} pth  Path
  * @param {{radiusRange?:[number,number], tangentTolerance?:number, minCornerAngle?:number,
  *          evennessTolerance?:number, fitTolerance?:number, kinds?:('fillet'|'chamfer')[],
- *          extendFactor?:number}} [opts]
+ *          extendFactor?:number, runRejection?:boolean, sliverAngle?:number,
+ *          runLength?:number, radiusRatio?:number, maxGapSegments?:number,
+ *          runFitTolerance?:number, minRadius?:number}} [opts]
+ *   Run rejection (H7) is applied by default; `runRejection: false` returns the raw
+ *   local verdicts.
  * @returns {object[]}  one entry per interior boundary segment that could be a treatment
  */
 export function findFillets(pth, opts = {}) {
@@ -274,5 +278,181 @@ export function findFillets(pth, opts = {}) {
       out.push(reject({ ...base, kind: null, cornerAngle }, 'not-a-treatment'));
     }
   }
-  return out;
+  return opts.runRejection === false ? out : rejectDegenerateRuns(pth, out, opts);
+}
+
+// --- H7: degenerate-run rejection ---------------------------------------------------------
+//
+// Everything above looks at one segment and its two neighbours. That is enough to be
+// fooled, because the local signature of a designed fillet and of a linearization
+// artifact is *identical*: both are small circular arcs meeting their neighbours
+// tangentially, evenly placed. What separates them is what the neighbours are doing.
+//
+// A curve that was flattened to a polyline and then had its vertices rounded produces a
+// long run of small arcs whose radii barely vary, separated by short straight spans, and
+// whose joints all lie on one much larger line or circle. Nobody designs that. A designed
+// rounded shape has few corners, generous radii relative to the spans between them, and
+// joints that fit no single simple curve.
+//
+// So the rejection asks for all of it at once: enough candidates in a row, slowly-varying
+// radii, small sweeps, and — the clincher — a joint polyline that a single line or circle
+// explains within tolerance. Small sweeps are what keeps a rounded hexagon on the design
+// side of the line: its vertices lie on a circle too, but nobody mistakes a 60° arc for
+// discretization noise.
+
+/** Default sweep below which an arc is "a sliver rather than a corner treatment" (15°). */
+export const DEFAULT_SLIVER_ANGLE = (15 * Math.PI) / 180;
+
+/** Default number of adjacent candidates that constitutes a run. */
+const DEFAULT_RUN_LENGTH = 3;
+
+// Total-least-squares line fit: max deviation of the points from their best-fit line.
+function lineDeviation(points) {
+  const n = points.length;
+  let mx = 0;
+  let my = 0;
+  for (const p of points) {
+    mx += p.x;
+    my += p.y;
+  }
+  mx /= n;
+  my /= n;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const p of points) {
+    const dx = p.x - mx;
+    const dy = p.y - my;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  // Principal direction of the scatter matrix.
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const nx = -Math.sin(theta);
+  const ny = Math.cos(theta);
+  let worst = 0;
+  for (const p of points) {
+    worst = Math.max(worst, Math.abs((p.x - mx) * nx + (p.y - my) * ny));
+  }
+  return worst;
+}
+
+// Max deviation of the points from their best-fit circle (Infinity if they are collinear,
+// which the line fit above is the right tool for anyway).
+function circleDeviation(points) {
+  const fit = fitCircle(points);
+  if (fit === null) return Infinity;
+  let worst = 0;
+  for (const p of points) worst = Math.max(worst, Math.abs(dist(p, fit.center) - fit.radius));
+  return worst;
+}
+
+// Group accepted candidates into maximal runs: candidates separated by at most
+// `maxGapSegments` untreated segments.
+//
+// Note what is deliberately *not* a grouping condition — the length of those spans. The
+// first version of this required the spans to be short relative to the fillet radius,
+// reasoning that a discretized curve is densely packed. That is exactly backwards: in a
+// linearize-then-fillet artifact the spans are the polygon's chords, which are far
+// *longer* than the sliver radii (a 32-gon of radius 100 rounded at 1.5 has 19-long
+// spans). Requiring short spans made the rejection never fire on the case it exists for.
+function groupRuns(segs, closed, accepted, maxGapSegments) {
+  if (accepted.length === 0) return [];
+  const n = segs.length;
+  const byIndex = new Map(accepted.map((c) => [c.segIndex, c]));
+  const indices = accepted.map((c) => c.segIndex).sort((a, b) => a - b);
+  const used = new Set();
+  const runs = [];
+
+  for (const start of indices) {
+    if (used.has(start)) continue;
+    const run = [];
+    let i = start;
+    for (let step = 0; step < n; step++) {
+      const cand = byIndex.get(i);
+      if (cand === undefined || used.has(i)) break;
+      used.add(i);
+      run.push(cand);
+
+      // Look ahead across at most `maxGapSegments` untreated segments for the next one.
+      let next = -1;
+      for (let g = 1; g <= maxGapSegments + 1; g++) {
+        const j = (i + g) % n;
+        if (!closed && i + g >= n) break;
+        if (byIndex.has(j) && !used.has(j)) {
+          next = j;
+          break;
+        }
+      }
+      if (next < 0) break;
+      i = next;
+    }
+    if (run.length > 0) runs.push(run);
+  }
+  return runs;
+}
+
+/**
+ * Reject candidates that are discretization artifacts rather than design intent.
+ *
+ * Mutates nothing: returns a new candidate list where the rejected entries carry
+ * `ok: false` with `reason: 'linearization-run'` or `'sliver'`, plus the evidence
+ * (`runLength`, `runFit`) that decided it.
+ *
+ * @param {object} pth  the path the candidates came from
+ * @param {object[]} candidates  output of `findFillets`
+ * @param {{sliverAngle?:number, runLength?:number, radiusRatio?:number,
+ *          maxGapSegments?:number, runFitTolerance?:number, minRadius?:number}} [opts]
+ * @returns {object[]}
+ */
+export function rejectDegenerateRuns(pth, candidates, opts = {}) {
+  const sliverAngle = opts.sliverAngle ?? DEFAULT_SLIVER_ANGLE;
+  const minRun = opts.runLength ?? DEFAULT_RUN_LENGTH;
+  const radiusRatio = opts.radiusRatio ?? 3;
+  const maxGapSegments = opts.maxGapSegments ?? 1;
+  const rejected = new Map();
+
+  for (let si = 0; si < pth.subpaths.length; si++) {
+    const sp = pth.subpaths[si];
+    const segs = boundarySegments(sp);
+    const accepted = candidates.filter((c) => c.ok && c.subpathIndex === si && c.kind === 'fillet');
+    for (const run of groupRuns(segs, sp.closed, accepted, maxGapSegments)) {
+      if (run.length < minRun) continue;
+
+      // Slowly-varying radii and small sweeps: the signature of a uniform discretization.
+      const radii = run.map((c) => c.radius);
+      const ratio = Math.max(...radii) / Math.max(Math.min(...radii), EPS);
+      if (ratio > radiusRatio) continue;
+      if (run.some((c) => (c.sweepAngle ?? Infinity) > sliverAngle)) continue;
+
+      // The clincher: do the run's joints lie on one much larger line or circle?
+      const joints = [];
+      for (const c of run) {
+        joints.push(pointAt(segs[c.segIndex], 0), pointAt(segs[c.segIndex], 1));
+      }
+      let extent = 0;
+      for (const p of joints) {
+        for (const q of joints) extent = Math.max(extent, dist(p, q));
+      }
+      const tol = opts.runFitTolerance ?? extent * 0.02;
+      const fit = Math.min(lineDeviation(joints), circleDeviation(joints));
+      if (fit > tol) continue;
+
+      for (const c of run) {
+        rejected.set(c, { reason: 'linearization-run', runLength: run.length, runFit: fit });
+      }
+    }
+  }
+
+  // Single-candidate sliver rejection: geometry too small to be anybody's design.
+  const minRadius = opts.minRadius ?? 0;
+  return candidates.map((c) => {
+    const hit = rejected.get(c);
+    if (hit !== undefined) return { ...c, ok: false, ...hit };
+    if (c.ok && c.kind === 'fillet' && c.radius < minRadius) {
+      return { ...c, ok: false, reason: 'sliver' };
+    }
+    return c;
+  });
 }
