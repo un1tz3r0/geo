@@ -265,12 +265,13 @@ degenerate geometry rather than guess at it.
       **Moved to H5** (they are inherently path-level, not per-corner): `budget-shared`
       with `overlap:'clamp'|'skip'|'error'`, and the `verify` post-probe via
       `pathSelfIntersects`.
-- [ ] H5: `chamferCorner` + path-level ops — chamfer parameterized by
+- [x] H5: `chamferCorner` + path-level ops — chamfer parameterized by
       `{distance}` (equal arc-length setback, default), `{distances:[d1,d2]}`, or
       `{radius}` (chord of the equivalent fillet, reusing the H3 solver);
       `filletPath` / `chamferPath` (radius may be a number or `(corner)=>number|null`,
       plus a `select` predicate), two-pass plan→budget→apply, never mutating;
-      `planFillets(pth, opts)` / `planChamfers` expose the decision list
+      `planFillets(pth, opts)` / `planChamfers` expose the decision list; `overlap`
+      (clamp/skip/error) and the `verify` self-intersection post-probe moved here from H4
       + tests (polygon exactness, arc-neighbor cases, closed-seam corner, budget
       conflicts, raster-area sanity, fillRule preserved)
 - [ ] H6: `core/unfillet.js` detection — `findFillets(pth, opts)`:

@@ -83,6 +83,34 @@ Constructors (arcs are kept as true arcs, never flattened):
   same shape is drawn backwards), and is `null` for open subpaths. `opts.smoothTolerance`
   (radians, default `EPS_TANGENT`) sets the `smooth`/`cusp` flags.
 
+### Fillet & chamfer
+
+- `filletCorner(a, b, radius, opts?) → {ok:true, a, b, arc, ta, tb, center, radius, turn,
+  interiorAngle, setbackA, setbackB} | {ok:false, reason}` — the tangent arc of `radius`
+  on the inside of the corner where `a` ends and `b` begins, with both neighbours
+  trimmed. The centre is seeded where the two inward offsets meet (exact for line and
+  circular-arc neighbours, since those offsets and their intersections are closed-form)
+  and then polished by Newton on the exact tangency system, so tangency is
+  machine-precise even when the seed came from a fitted offset. `opts.minAngle`
+  (default `DEFAULT_MIN_ANGLE` = 5°), `opts.tolerance` (offset-fit tolerance of the seed).
+- `chamferCorner(a, b, spec, opts?)` — same trim, straight bridge. `spec` is
+  `{distance}` (equal arc-length setback), `{distances:[dA,dB]}`, or `{radius}` (cut
+  where the equivalent fillet would have).
+- `filletPath(path, opts?) → Path` / `chamferPath(path, opts?) → Path` — apply to every
+  selected corner. `radius` (or `chamfer`/`distance`) may be a function of the corner
+  returning `null` to skip it; `select` filters corners first. `overlap` resolves two
+  corners competing for one segment: `'clamp'` (default — shrink and re-solve, which
+  also rescues a treatment too big to fit at all), `'skip'`, `'error'`. `verify`
+  (`'auto'` default / `'always'` / `'never'`) probes the result for self-intersection the
+  input did not have, dropping the greediest corners until it is clean.
+- `planFillets(path, opts?)` / `planChamfers(path, opts?) → [plan]` — the same decision
+  per corner without applying it: `ok: true` with the solved trim (plus `clamped`/`shrunk`
+  when the budget resized it), or `ok: false` with a named `reason` — `'not-selected'`,
+  `'tangent-continuous'`, `'angle-too-shallow'`, `'angle-too-sharp'`,
+  `'radius-exceeds-feature'`, `'setback-exceeds-feature'`, `'radius-exceeds-curvature'`,
+  `'budget-shared'`, `'verify-self-intersection'`, `'no-solution'`, `'bad-radius'`,
+  `'bad-spec'`, `'not-adjacent'`, `'degenerate-neighbour'`.
+
 ## Paths
 
 - `subpath(segments, {closed?}) → {segments, closed}`

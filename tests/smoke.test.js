@@ -230,3 +230,22 @@ test('public API exposes corner enumeration (Phase 11, H2)', () => {
   assert.equal(corners.length, 4);
   assert.ok(corners.every((c) => Math.abs(c.interiorAngle - Math.PI / 2) < 1e-12));
 });
+
+test('public API exposes the corner treatments (Phase 11, H3–H5)', () => {
+  for (const name of [
+    'filletCorner',
+    'filletPath',
+    'chamferCorner',
+    'chamferPath',
+    'planFillets',
+    'planChamfers',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, filletPath, chamferPath, pathArea } = api;
+  const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const rounded = filletPath(square, { radius: 2 });
+  assert.ok(Math.abs(Math.abs(pathArea(rounded)) - (100 - (4 - Math.PI) * 4)) < 1e-9);
+  const cut = chamferPath(square, { chamfer: 3 });
+  assert.ok(Math.abs(Math.abs(pathArea(cut)) - (100 - 4 * 4.5)) < 1e-9);
+});

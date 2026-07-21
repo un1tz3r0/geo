@@ -72,6 +72,16 @@ export {
 export { windingAt, containsPoint } from './core/winding.js';
 export { linearizePath } from './core/linearize.js';
 export { pathCorners } from './core/corners.js';
+
+// --- corner treatments (F10) ---
+export { filletCorner, DEFAULT_MIN_ANGLE } from './core/fillet.js';
+export {
+  filletPath,
+  chamferPath,
+  chamferCorner,
+  planFillets,
+  planChamfers,
+} from './core/corner-ops.js';
 export { nearestPointToPath } from './core/nearest.js';
 
 // --- nearest path → path (F7) ---
