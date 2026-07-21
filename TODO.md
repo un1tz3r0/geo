@@ -332,16 +332,24 @@ width from a stroked outline — the inverse of `stroke`. Constant width per str
 stroke-like regions plus an unexplained residual); full report incl. detected cap/join
 styles. Runs after F10 and is assembled from finished parts (see the hoist notes above).
 Items lettered J1–J8.
-- [ ] J1: kernel + shared primitives — exact `pathArea(pth)` (Green's theorem, closed
-      form per segment type; arc via center form) + tests; `matchOpposite(pth, loc, opts)`
-      built on the F7 interval witness: inward-normal ray → first boundary re-hit,
-      returning {opposite, distance, antiparallel, tangentAngleError}
-- [ ] J2: width estimation — two independent estimators, cross-checked, both clamped to
-      `widthRange`: (a) **pair histogram** — sample the boundary by arc length, match
-      opposites, take the sharp mode of the distance distribution; (b) **erosion** —
-      area of `simplify(offsetPath(outline, −r))` is linear in r for a constant-width
-      stroke and reaches 0 at r = w/2, so fit and extrapolate. Disagreement beyond
-      tolerance lowers `confidence` / rejects the region + tests on known widths
+- [x] J1: **already satisfied by the hoisted work** — `pathArea` landed in Phase 10 (G1)
+      and the opposite-point probe landed in Phase 9 (N4) as `oppositePoint`, with
+      `matchedRuns` on top. No `matchOpposite` alias added: a second name for the same
+      function would be worse than none. The hoisting plan worked exactly as intended.
+- [x] J2: width estimation (`src/core/unstroke.js`) — two independent estimators,
+      cross-checked, both clamped to `widthRange`: (a) **pair histogram** `pairWidth` —
+      cluster `matchedRuns` (F7) by separation and take the cluster with the most
+      boundary length behind it, so a long ribbon outvotes short accidents; (b)
+      **erosion** `erosionHalfWidth`. `strokeWidthOf` reports both plus a confidence.
+      **Two corrections to the plan:** the eroded *area* is not a usable signal — past
+      half-width the inward offset turns inside out and `simplify` reports the flipped
+      loop as positive area, so erosion appears to vanish and come back and a bisection
+      lands anywhere. The **signed area of the raw offset** is monotone through zero and
+      needs no boolean pass at all, so bisect on its sign instead of fitting a line. It
+      assumes a ribbon-like region: a square collapses in two directions, inverts twice
+      and regains positive area, so the bracket check refuses it (right answer, method
+      limitation). Erosion is accurate to ~10% and is a corroborator; pairing is the
+      reported measurement + tests on known widths, cap/join matrix, taper, square, disc
 - [ ] J3: region segmentation — split arbitrary input into connected filled regions
       (subpath containment/annulus topology + booleans); a region is stroke-like when a
       high fraction of its boundary length matches at a consistent distance inside
