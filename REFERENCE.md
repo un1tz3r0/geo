@@ -125,6 +125,24 @@ Hoisted for F11 (centerline recovery), useful on their own:
   how constant the ribbon is. Options: `spacing`, `distanceRange`, `distanceTolerance`
   (default `FLATNESS`), `angleTolerance`, `minRunLength`.
 
+## Area & fill-between (F8)
+
+- `pathArea(path) → number` / `subpathArea(subpath) → number` / `segmentArea(seg) →
+  number` — **exact** signed area by Green's theorem (`A = ½∮(x dy − y dx)`), closed
+  form per segment type; nothing is flattened. Positive for counter-clockwise traversal
+  in a y-up frame; a hole wound the other way subtracts. Subpaths close implicitly (SVG
+  fill semantics), so an open subpath contributes as though its chord were drawn. Not
+  fill-rule aware: same-direction overlap counts twice, exactly as the nonzero winding
+  number does.
+- `fillBetween(a, b, opts?) → Path` — the region(s) between two paths. **Open** inputs
+  give the ribbon bounded by the two curves plus a straight link at each end (subpaths
+  paired in order, so the counts must match). **Closed** inputs give `xor` — the annulus
+  when one is nested in the other. Mixing open and closed inputs throws. Options:
+  `pairing` (`'direct'` end-to-end, `'crossed'` end-to-start, `'auto'` = shorter total
+  link, the default), `simplify: false` to keep the raw self-crossing loop.
+- `areaBetween(a, b, opts?) → number` — magnitude of the filled area of `fillBetween`.
+  Curves that cross contribute each lobe positively.
+
 ## Winding / containment
 
 - `windingAt(path, q) → number` — exact signed winding number of the filled path around

@@ -5,6 +5,20 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-21
 
 ### Added
+- **Phase 10 — F8 fill-between + exact area** (`src/core/area.js`, `src/core/between.js`):
+  - `pathArea` / `subpathArea` / `segmentArea` — exact signed area by Green's theorem,
+    closed form per segment type (arcs via the center parameterization: sector about the
+    center plus the center-chord triangle). Nothing is flattened. Hoisted for Phase 12's
+    erosion-based width estimator (J1).
+  - `fillBetween(a, b, opts?)` — the region between two paths. Open inputs give the
+    ribbon bounded by both curves plus an end link, with `pairing` choosing the linking
+    topology (`'auto'` takes the shorter total link); crossing inputs are routed through
+    `simplify` so the lobes come back separately instead of cancelling. Closed inputs
+    give `xor` — the annulus for nested outlines. Mixed open/closed input throws rather
+    than inventing a boundary the caller never drew.
+  - `areaBetween(a, b, opts?)`; exports, smoke surface test, 19 unit tests, and 12 corpus
+    cases in `tests/corpus/between.json` (new ops `path.area`, `between.area`,
+    `between.subpathCount`, `between.contains`). 396 tests passing.
 - **Phase 9 — F7 nearest path → path** (`src/core/distance.js`):
   - `segmentDistance(a, b)` — nearest point pair between two segments. Closed form for
     line/line (Ericson's clamped-projection formulation, degenerate-safe) and for

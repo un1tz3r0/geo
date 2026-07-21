@@ -361,6 +361,35 @@ run exactly where a cap, a join, a taper, or a different stroke begins. Walking 
 against itself finds every ribbon twice, once from each side, so mirror sightings are
 deduped.
 
+## Area & fill-between (Phase 10, F8)
+
+`pathArea` is exact, not sampled: Green's theorem turns the area integral into a
+boundary walk, and `½∫(x y′ − y x′) dt` has a closed form for every segment type. Lines
+and Béziers are polynomial integrals; for an elliptical arc, splitting `P = C + Q` makes
+the integrand separate into the sector swept about the center (`½·rx·ry·Δθ` — the
+rotation φ drops out, being a rigid motion) plus the triangle the center makes with the
+chord. Subpaths close implicitly, matching `windingAt` and SVG fill semantics.
+
+The signed convention does real work: a hole wound opposite its outer loop subtracts, so
+for the consistently oriented output of the boolean engine the signed sum *is* the filled
+area, with no fill-rule pass needed. (`pathArea` is deliberately not fill-rule aware —
+same-direction overlap counts twice, exactly as the nonzero winding number does.)
+
+**"Between" is two different questions**, and both are answered by the same entry point:
+
+- **Open inputs** — the swept-ribbon reading: the two curves plus a link at each end.
+  The link pairing (`'direct'` end-to-end vs `'crossed'` end-to-start) decides whether
+  the loop is untwisted or a bow-tie, and `'auto'` picks the shorter total link, which is
+  the untwisted loop in every non-pathological case. Curves that cross make the loop
+  self-intersect, so the result goes through `simplify`: the lobes come back separately
+  and correctly oriented instead of cancelling in the signed area.
+- **Closed inputs** — the region covered by exactly one of the two, i.e. `xor`, which is
+  the annulus for nested outlines.
+
+Mixed open/closed input throws rather than guessing. Silently closing the open path would
+invent a boundary the caller never drew, and there is no defensible default for "the
+region between a curve and a disc".
+
 ## Corner treatments (Phase 11, F10) — planned
 
 Not in the original brief; added 2026-07-21. Four operators, two directions.
@@ -499,8 +528,10 @@ medial-axis guesswork.
 - **Phase 9 (done):** F7 nearest path → path — `segmentDistance`, `nearestPathToPath`
   with interval witnesses, `nearestRuns`, and the `oppositePoint`/`matchedRuns` ribbon
   primitives hoisted for F11. 363 tests passing.
-- **Next:** F8 fill-between (Phase 10) per brief §10,
-  then F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer) and F11
+- **Phase 10 (done):** F8 — exact `pathArea` (Green's theorem, hoisted for F11's erosion
+  width estimator) plus `fillBetween`/`areaBetween` over both readings of "between".
+  396 tests passing.
+- **Next:** F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer) and F11
   centerline recovery (Phase 12 — "unstroke"). Phases 11–12 were added 2026-07-21 and
   are absent from the original brief; see the two sections above. F7 and F10 carry
   hoisted requirements for Phase 12 (interval witness, `subsegment`/`meetExtended`).

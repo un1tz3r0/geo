@@ -22,6 +22,8 @@ import { nearestPathToPath, isIntervalWitness } from '../src/core/distance.js';
 import { samplePath } from '../src/core/sample.js';
 import { pathBoundingBox, path } from '../src/core/path.js';
 import { booleanPath, simplify } from '../src/core/boolean.js';
+import { pathArea } from '../src/core/area.js';
+import { fillBetween, areaBetween } from '../src/core/between.js';
 import { spiroToPath } from '../src/spiro/spiro.js';
 import { pathToSpiro } from '../src/spiro/fit.js';
 import { offsetPath } from '../src/core/offset.js';
@@ -81,6 +83,13 @@ const OPS = {
   'simplify.subpathCount': (input, args = {}) => simplify(withRule(input, args.fillRule)).subpaths.length,
   'simplify.coverageSum': (input, args) =>
     rasterize(simplify(withRule(input, args.fillRule)), args.raster).data.reduce((a, b) => a + b, 0),
+  // F8. Area and fill-between are exact geometric observables, fully portable.
+  'path.area': (input) => pathArea(parsePath(input)),
+  'between.area': (input, args) => areaBetween(parsePath(input), parsePath(args.other), args.opts),
+  'between.subpathCount': (input, args) =>
+    fillBetween(parsePath(input), parsePath(args.other), args.opts).subpaths.length,
+  'between.contains': (input, args) =>
+    containsPoint(fillBetween(parsePath(input), parsePath(args.other), args.opts), args.q),
   // F9 spiro. Conversions are approximate by contract — expectations are shape
   // observables with explicit tolerances (containment probes away from the
   // boundary; round-trip deviation numbers compared against 0 within tol).

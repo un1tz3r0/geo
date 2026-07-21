@@ -90,6 +90,10 @@ export { intersectSegments } from './core/intersections.js';
 export { cutPath } from './core/cut.js';
 export { booleanPath, union, intersection, difference, xor, simplify } from './core/boolean.js';
 
+// --- area / fill-between (F8) ---
+export { pathArea, subpathArea, segmentArea } from './core/area.js';
+export { fillBetween, areaBetween } from './core/between.js';
+
 // --- spiro splines (F9) ---
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';

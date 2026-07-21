@@ -207,8 +207,29 @@ boundaries report their gap, not zero).
   include an "opposite point" query (inward-normal ray from a boundary location to its
   first re-hit, with the anti-parallel test) in the same module.
 
-## Phase 10 — F8 fill-between regions (brief §10)
-- [ ] not yet planned (items lettered G*)
+## Phase 10 — F8 fill-between regions (brief §1, §10) ✅
+Items lettered **G1–G4**. "Region(s) enclosed between two paths / the area swept between
+them." Two input shapes, one contract: `fillBetween(a, b, opts) → Path` and
+`areaBetween(a, b, opts) → number`.
+- [x] G1: exact `pathArea(pth)` — Green's theorem `∮x dy` per segment type (closed form
+      for line/quad/cubic; arc via the center parameterization), subpaths implicitly
+      closed, signed (holes wound the other way subtract). **Hoisted for Phase 12 (J1)**,
+      which needs it for the erosion-based width estimator + tests (unit square/circle
+      exactly, orientation flips sign, cross-checked against raster coverage sums)
+- [x] G2: `fillBetween` for **open** inputs — the ribbon bounded by a, b and a link at
+      each end: pair the ends (direct vs crossed, chosen by total link length unless
+      `pairing` says otherwise), walk a forward and b reversed, close with `link:'line'`
+      (default) or leave the ends open. Crossing inputs make the loop self-intersect, so
+      the result is passed through `simplify` + tests (parallel lines → exact rectangle,
+      crossing curves → two lobes, pairing choice, degenerate/empty inputs)
+- [x] G3: `fillBetween` for **closed** inputs — the region covered by exactly one of the
+      two, i.e. `xor` (which is the annulus when one is nested inside the other), routed
+      through the F6 engine with the fill rules honoured + tests (concentric circles →
+      annulus with a hole, overlapping blobs, one-inside-the-other, mixed open/closed
+      rejected with a clear error)
+- [x] G4: `areaBetween` = the filled area of `fillBetween` (signed sum over the
+      simplified result, so crossing ribbons count each lobe positively); index exports
+      + layering smoke test; corpus `between.json`; REFERENCE + DESIGN + CHANGELOG
 
 ## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer
 Plan: `~/.claude/plans/okay-claude-i-d-like-floofy-meadow.md` · scope per user (2026-07-21).
@@ -338,6 +359,6 @@ Items lettered J1–J8.
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
 Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
-Next: F7 nearest path-to-path (Phase 9) → F8 fill-between (Phase 10) → F10 corner
-treatments (Phase 11) → F11 centerline recovery (Phase 12). Phases 11–12 were added
-2026-07-21; both were absent from the original brief._
+Phases 9 (F7) and 10 (F8) complete — 396 tests passing.
+Next: F10 corner treatments (Phase 11) → F11 centerline recovery (Phase 12). Both were
+added 2026-07-21 and are absent from the original brief._

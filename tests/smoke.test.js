@@ -201,3 +201,12 @@ test('public API exposes the nearest-path-to-path surface (Phase 9, F7)', () => 
   const runs = matchedRuns(outline, outline, { distanceRange: [1, 10] });
   assert.ok(runs.length >= 1 && Math.abs(runs[0].distance - 4) < 1e-6);
 });
+
+test('public API exposes the area / fill-between surface (Phase 10, F8)', () => {
+  for (const name of ['pathArea', 'subpathArea', 'segmentArea', 'fillBetween', 'areaBetween']) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, pathArea, areaBetween } = api;
+  assert.ok(Math.abs(pathArea(parsePath('M0 0 L2 0 L2 3 L0 3 Z')) - 6) < 1e-12);
+  assert.ok(Math.abs(areaBetween(parsePath('M0 0 L10 0'), parsePath('M0 4 L10 4')) - 40) < 1e-12);
+});
