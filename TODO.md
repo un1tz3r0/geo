@@ -231,7 +231,7 @@ them." Two input shapes, one contract: `fillBetween(a, b, opts) → Path` and
       simplified result, so crossing ribbons count each lobe positively); index exports
       + layering smoke test; corpus `between.json`; REFERENCE + DESIGN + CHANGELOG
 
-## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer (H1–H8 ✅)
+## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer ✅
 Plan: `~/.claude/plans/okay-claude-i-d-like-floofy-meadow.md` · scope per user (2026-07-21).
 Missing from the original brief; runs after F7/F8. Forward ops must be *exactly* tangent
 (Newton-polished, not merely offset-approximation-accurate); reverse ops must refuse
@@ -311,9 +311,13 @@ degenerate geometry rather than guess at it.
       Removal refuses rather than reconstructs when the recovered corner sits *inside*
       the arc it would replace (`corner-inside-arc`) or when two treatments share a
       neighbour (`adjacent-removal`).
-- [ ] H9: demo `examples/corners.html` (X8: draggable polygon/curve, live radius slider,
-      skipped-corner reasons drawn as construction annotations, unfillet toggle) —
-      split out of H8, which is library-complete on its own
+- [x] H9 (X8): demo `examples/corners.html` — draggable polygon / bulged-edge closed
+      curve / linearized-circle input; fillet, chamfer and un-fillet; radius and
+      min-corner-angle sliders; budget policy; overlays for the input outline, arc
+      centres + radii, and **every refusal annotated in place with its reason**. Landing
+      card added. Verified in Chrome: all 3 shapes x 3 operations, sliders across their
+      ranges, clean console, all 6 thumbnails render. The linearized circle shows
+      `linearization-run x28` and removes nothing — the whole point, on screen.
 - **Hoisted requirements (for Phase 12, F11):** `subsegment` (H1) and the
   extend-and-meet step of H8 must be exported as named, independently-tested helpers
   (`subsegment`, `meetExtended(a, b, opts)`) rather than living inside `unfilletPath` —
@@ -478,7 +482,7 @@ New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
 Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
 Phases 9 (F7) and 10 (F8) complete — 396 tests passing.
-Phase 11 (F10 corner treatments) complete except H9 (demo) — 484 tests passing.
-Next: H9 → F11 centerline recovery (Phase 12) → F12 shape/glyph generators (Phase 13) →
+Phase 11 (F10 corner treatments) complete incl. the demo — 484 tests passing.
+Next: F11 centerline recovery (Phase 12) → F12 shape/glyph generators (Phase 13) →
 F13 bounding volumes & shape search (Phase 14). Phases 11–14 were all added 2026-07-21
 and are absent from the original brief._

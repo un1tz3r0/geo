@@ -24,7 +24,7 @@
   import {
     vec2, path, subpath, line, cubic, arc,
     serializePath, pathBoundingBox,
-    stroke, booleanPath, spiroToPath,
+    stroke, booleanPath, spiroToPath, filletPath,
   } from '../src/index.js';
 
   // Each thumbnail is built from the library and rendered as inline SVG via serializePath.
@@ -61,6 +61,13 @@
     return path([subpath(pts.map((p, i) => line(p, pts[(i + 1) % 5])), { closed: true })]);
   })();
 
+  // Corner-treatment thumbnail: the same polygon, rounded.
+  const cornerBase = path([subpath((() => {
+    const pts = [vec2(20, 100), vec2(60, 20), vec2(140, 30), vec2(120, 80), vec2(150, 110)];
+    return pts.map((p, i) => line(p, pts[(i + 1) % pts.length]));
+  })(), { closed: true })]);
+  const cornerRounded = safeThumb(() => filletPath(cornerBase, { radius: 14 }));
+
   const demos = [
     {
       href: 'playground.html', title: 'Playground', live: true,
@@ -81,6 +88,11 @@
       href: 'spiro.html', title: 'Spiro splines', live: true,
       desc: 'Draggable spiro knots with per-type glyphs, add/remove, open/closed toggle, emitted-Bézier handles, and fit-from-d-string via pathToSpiro.',
       thumb: safeThumb(() => thumbSvg(spiroToPath(spiroContour, {}))),
+    },
+    {
+      href: 'corners.html', title: 'Corner treatments', live: true,
+      desc: 'Fillet, chamfer and un-fillet on a draggable polygon or closed curve. Every refused corner is annotated with the reason it was refused, and the linearized-circle input shows the run analysis declining to "restore" corners that were never drawn.',
+      thumb: cornerRounded ? safeThumb(() => thumbSvg(cornerRounded, { fill: 'rgba(59,110,245,0.14)', width: 2 })) : '',
     },
     {
       href: 'raster.html', title: 'Rasterizer', live: true,

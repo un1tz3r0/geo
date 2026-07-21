@@ -1,0 +1,248 @@
+<title>Corner treatments — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Corner treatments</h1>
+  <span class="sub">fillet · chamfer · un-fillet, with every refusal shown</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import {
+    vec2, path, subpath, line, cubic,
+    filletPath, chamferPath, planFillets, planChamfers,
+    unfilletPath, findFillets, linearizePath, parsePath,
+  } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawText, drawConstruction, drawHandles } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { boundsOfPoints } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+
+  // Three inputs, because the interesting behaviour differs per shape:
+  //   polygon — the everyday case, draggable vertex by vertex
+  //   curvy   — curved neighbours, where the tangency solve does real work
+  //   flat    — a linearized circle: the artifact the run analysis must refuse
+  const SHAPES = {
+    polygon: () => [vec2(60, 60), vec2(250, 40), vec2(300, 170), vec2(170, 130), vec2(70, 200)],
+    curvy: () => [vec2(70, 70), vec2(240, 60), vec2(300, 190), vec2(90, 200)],
+  };
+
+  const state = { kind: 'polygon', pts: SHAPES.polygon() };
+
+  function polygonPath(pts) {
+    const segs = [];
+    for (let i = 0; i < pts.length; i++) segs.push(line(pts[i], pts[(i + 1) % pts.length]));
+    return path([subpath(segs, { closed: true })]);
+  }
+
+  // Bulged edges meeting at real corners: curved *neighbours* on both sides of every
+  // corner, which is the case where the tangency solve has to iterate rather than fall
+  // out of the exact seed. (A smooth closed curve would have no corners to treat at all.)
+  function curvyPath(pts) {
+    const n = pts.length;
+    const segs = [];
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[i], p1 = pts[(i + 1) % n];
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      const bulge = 0.22;
+      segs.push(cubic(
+        p0,
+        vec2(p0.x + dx * 0.3 - dy * bulge, p0.y + dy * 0.3 + dx * bulge),
+        vec2(p1.x - dx * 0.3 - dy * bulge, p1.y - dy * 0.3 + dx * bulge),
+        p1,
+      ));
+    }
+    return path([subpath(segs, { closed: true })]);
+  }
+
+  // A circle flattened to a polygon then rounded — locally perfect fillets everywhere,
+  // and exactly what un-fillet must leave alone.
+  function linearizedCircle() {
+    const r = 120, cx = 190, cy = 130, sides = 28;
+    const pts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      pts.push(vec2(cx + r * Math.cos(a), cy + r * Math.sin(a)));
+    }
+    return filletPath(polygonPath(pts), { radius: 6, minAngle: 0.01 });
+  }
+
+  function basePath() {
+    if (state.kind === 'flat') return linearizedCircle();
+    return state.kind === 'curvy' ? curvyPath(state.pts) : polygonPath(state.pts);
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Shape' },
+      {
+        type: 'select', id: 'shape', label: 'input',
+        options: [
+          { value: 'polygon', label: 'polygon (draggable)' },
+          { value: 'curvy', label: 'closed curve (draggable)' },
+          { value: 'flat', label: 'linearized circle + fillets' },
+        ],
+        value: 'polygon',
+      },
+      { type: 'group', label: 'Treatment' },
+      {
+        type: 'select', id: 'op', label: 'operation',
+        options: [
+          { value: 'fillet', label: 'fillet (tangent arc)' },
+          { value: 'chamfer', label: 'chamfer (straight cut)' },
+          { value: 'unfillet', label: 'un-fillet (remove)' },
+        ],
+        value: 'fillet',
+      },
+      { type: 'slider', id: 'size', label: 'radius / setback', min: 1, max: 80, step: 1, value: 18 },
+      { type: 'slider', id: 'minAngle', label: 'min corner angle°', min: 0, max: 60, step: 1, value: 5 },
+      {
+        type: 'select', id: 'overlap', label: 'budget policy',
+        options: [
+          { value: 'clamp', label: 'clamp (shrink & re-solve)' },
+          { value: 'skip', label: 'skip' },
+        ],
+        value: 'clamp',
+      },
+      { type: 'group', label: 'Overlays' },
+      { type: 'toggle', id: 'base', label: 'Input outline', value: true },
+      { type: 'toggle', id: 'reasons', label: 'Refusal reasons', value: true },
+      { type: 'toggle', id: 'centers', label: 'Arc centres + radii', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset shape' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+      { type: 'readout', id: 'detail', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  function onControl(id) {
+    if (id === 'shape') {
+      state.kind = panel.get('shape');
+      if (SHAPES[state.kind]) state.pts = SHAPES[state.kind]();
+      stage.fitTo(bounds());
+    }
+    if (id === 'reset' && SHAPES[state.kind]) {
+      state.pts = SHAPES[state.kind]();
+      stage.fitTo(bounds());
+    }
+    stage.render();
+  }
+
+  function bounds() {
+    if (state.kind === 'flat') return { minX: 40, minY: -20, maxX: 340, maxY: 280 };
+    return boundsOfPoints(state.pts) || { minX: 0, minY: 0, maxX: 300, maxY: 200 };
+  }
+
+  const stage = makeStage(canvas, draw);
+  stage.onResize = () => stage.fitTo(bounds());
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: () => (SHAPES[state.kind] ? state.pts : []),
+    onDrag: (i, world) => {
+      state.pts[i] = vec2(world.x, world.y);
+      stage.render();
+    },
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  const DEG = Math.PI / 180;
+
+  function draw(ctx, v, dims) {
+    clear(ctx, dims);
+    drawGrid(ctx, v, dims, 25);
+
+    const base = basePath();
+    const size = panel.get('size');
+    const opts = {
+      minAngle: Math.max(panel.get('minAngle'), 0.01) * DEG,
+      overlap: panel.get('overlap'),
+    };
+
+    let result = base;
+    let plans = [];
+    let summary = '';
+    try {
+      if (panel.get('op') === 'fillet') {
+        result = filletPath(base, { radius: size, ...opts });
+        plans = planFillets(base, { radius: size, ...opts });
+        summary = `${plans.filter((p) => p.ok).length}/${plans.length} corners rounded`;
+      } else if (panel.get('op') === 'chamfer') {
+        result = chamferPath(base, { chamfer: size, ...opts });
+        plans = planChamfers(base, { chamfer: size, ...opts });
+        summary = `${plans.filter((p) => p.ok).length}/${plans.length} corners cut`;
+      } else {
+        const found = findFillets(base, { minCornerAngle: opts.minAngle });
+        result = unfilletPath(base, { minCornerAngle: opts.minAngle });
+        const kept = found.filter((f) => f.ok).length;
+        summary = `${kept}/${found.length} treatments removed`;
+        // Reuse the plan overlay to show why candidates were refused.
+        plans = found.map((f) => ({ ...f, point: f.center ?? f.corner }));
+      }
+    } catch (err) {
+      summary = 'error: ' + err.message;
+    }
+
+    if (panel.get('base')) {
+      drawPath(ctx, v, base, { stroke: palette.ink, width: 1.5, dash: [6, 4] });
+    }
+    drawPath(ctx, v, result, {
+      fill: palette.primarySoft,
+      stroke: palette.primary,
+      width: 2,
+      fillRule: result.fillRule || 'nonzero',
+    });
+
+    // Arc centres and their radii, as construction lines.
+    if (panel.get('centers')) {
+      for (const p of plans) {
+        if (!p.ok || !p.center) continue;
+        const cs = v.toScreen(p.center);
+        drawDot(ctx, cs, { r: 3, fill: palette.secondary });
+        if (p.point) drawConstruction(ctx, cs, v.toScreen(p.point), { color: palette.secondary });
+      }
+    }
+
+    // Refusals, annotated where they happened — the point of the demo.
+    const reasons = new Map();
+    if (panel.get('reasons')) {
+      for (const p of plans) {
+        if (p.ok || !p.reason) continue;
+        reasons.set(p.reason, (reasons.get(p.reason) ?? 0) + 1);
+        const at = p.point ?? p.corner ?? p.center;
+        if (!at) continue;
+        const sp = v.toScreen(at);
+        drawDot(ctx, sp, { r: 4, fill: '#fff', stroke: palette.danger, width: 2 });
+        drawText(ctx, p.reason, { x: sp.x + 8, y: sp.y - 6 }, { color: palette.danger, size: 11 });
+      }
+    }
+
+    if (SHAPES[state.kind]) {
+      const active = drag.dragging >= 0 ? drag.dragging : drag.hovered;
+      drawHandles(ctx, v, state.pts, active);
+    }
+
+    panel.setReadout('info', summary);
+    panel.setReadout(
+      'detail',
+      reasons.size === 0 ? '' : [...reasons].map(([r, n]) => `${r} ×${n}`).join(' · '),
+    );
+  }
+
+  stage.fitTo(bounds());
+  stage.render();
+</script>

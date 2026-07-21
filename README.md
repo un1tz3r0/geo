@@ -79,6 +79,10 @@ Then open the printed URL for the demo gallery:
   circle.
 - **Spiro splines** — typed, draggable spiro knots → `spiroToPath`, plus "fit from d"
   (`pathToSpiro`).
+- **Corner treatments** — fillet / chamfer / un-fillet on a draggable polygon or closed
+  curve, with every refused corner annotated in place with the reason it was refused; the
+  linearized-circle input shows the run analysis declining to "restore" corners that were
+  never drawn.
 - **Rasterizer** — a magnified coverage grid over an editable pentagram; analytic /
   supersample / hybrid modes and nonzero vs even-odd fill rules.
 

@@ -31,6 +31,9 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
     neighbours with `meetExtended` and restore the corner, refusing when the recovered
     corner sits inside the arc it would replace.
   - Round-trips are exact: `unfillet(fillet(polygon, r))` reproduces the polygon.
+  - **Demo `examples/corners.html`** (X8) — draggable polygon / bulged-edge closed curve /
+    linearized-circle input, all three operations, refusals annotated in place with their
+    reason. Verified in Chrome; landing card added.
   - 62 unit tests across four new files, 9 corpus cases in `tests/corpus/corners.json`,
     REFERENCE + DESIGN sections. 484 tests passing.
 - **Phase 10 — F8 fill-between + exact area** (`src/core/area.js`, `src/core/between.js`):
