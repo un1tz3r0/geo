@@ -255,12 +255,16 @@ degenerate geometry rather than guess at it.
       Arc sweep/turn-sign convention copied from offset.js `joinAtCorner` (`sweep: turn>0`)
       + per-type-pair test table (16 pairs) asserting |dist(center,curve) − r| and
       tangent continuity at both joints
-- [ ] H4: fillet part 2 — guards, each with a named reason:
-      `angle-too-shallow` / `angle-too-sharp` (minAngle, default 5°, and near-cusp),
-      `radius-exceeds-feature` (trim arc length > available), `radius-exceeds-curvature`
-      (r ≥ 1/|κ| on a concave neighbor), `budget-shared` (both ends of one segment
-      trimmed; policy `overlap:'clamp'|'skip'|'error'`, default clamp-proportional),
-      `no-solution`; + `verify:'auto'|'always'|'never'` post-probe via `pathSelfIntersects`
+- [x] H4: fillet part 2 — per-corner guards, each with a named reason:
+      `angle-too-shallow` / `angle-too-sharp` (`minAngle`, default 5°, gating both ends
+      of the range), `radius-exceeds-feature` (tangency pinned at a neighbour's far end),
+      `radius-exceeds-curvature` (1 − d·κ ≤ 0 — the radius reaches past the local centre
+      of curvature, where the inward offset has folded through itself), `no-solution`.
+      The `ok` result also reports `interiorAngle` + `setbackA`/`setbackB` (arc length
+      given up per neighbour), which is the input the path-level budget needs.
+      **Moved to H5** (they are inherently path-level, not per-corner): `budget-shared`
+      with `overlap:'clamp'|'skip'|'error'`, and the `verify` post-probe via
+      `pathSelfIntersects`.
 - [ ] H5: `chamferCorner` + path-level ops — chamfer parameterized by
       `{distance}` (equal arc-length setback, default), `{distances:[d1,d2]}`, or
       `{radius}` (chord of the equivalent fillet, reusing the H3 solver);

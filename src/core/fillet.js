@@ -39,10 +39,20 @@ import {
 import { offsetSegment } from './offset.js';
 import { intersectSegments } from './intersections.js';
 import { boundingBox } from './segment.js';
-import { cross, dist } from './vec2.js';
-import { EPS, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
+import { arcLength, arcLengthTo } from './segment.js';
+import { cross, dot, dist } from './vec2.js';
+import { EPS, EPS_PARAM, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
 
 const NEWTON_ITERS = 24;
+
+/**
+ * Default minimum corner angle, in radians (5°). Corners flatter than this are treated
+ * as non-corners: a nearly-straight junction is usually discretization noise rather than
+ * design intent, and rounding one moves a lot of geometry for no visible benefit. The
+ * same threshold rejects near-cusps from the other end, where the fillet would have to
+ * reach implausibly far back along both neighbours.
+ */
+export const DEFAULT_MIN_ANGLE = (5 * Math.PI) / 180;
 
 // Diagonal of a segment's bounding box — the local length scale used to turn absolute
 // tolerances into something proportionate.
@@ -122,15 +132,26 @@ function polish(a, b, d, ta0, tb0, tol) {
  * @param {object} a  the segment arriving at the corner
  * @param {object} b  the segment leaving it
  * @param {number} radius
- * @param {{tolerance?: number}} [opts]  `tolerance` is the offset-fit tolerance used for
- *   the seed (default `FLATNESS`); the returned tangency is polished well past it.
+ * @param {{tolerance?: number, minAngle?: number}} [opts]
+ *   `tolerance` is the offset-fit tolerance used for the seed (default `FLATNESS`); the
+ *   returned tangency is polished well past it. `minAngle` (radians, default
+ *   `DEFAULT_MIN_ANGLE` = 5°) gates both ends of the corner-angle range.
  * @returns {{ok:true, a:object, b:object, arc:object, ta:number, tb:number,
  *            center:{x,y}, radius:number, turn:number}
  *        | {ok:false, reason:string}}
- *   Refusals: `'bad-radius'`, `'not-adjacent'`, `'tangent-continuous'` (nothing turns
- *   here, so there is no corner to round), `'degenerate-neighbour'`, `'no-solution'`
- *   (the inward offsets never meet, or the tangency lands outside the neighbours — the
- *   geometric signature of a radius too large for the corner).
+ *   The `ok` result also carries `interiorAngle` and the `setbackA`/`setbackB` arc
+ *   lengths each neighbour gives up, which is what the path-level budget needs.
+ *
+ *   Refusals, each with a named `reason`:
+ *   - `'bad-radius'`, `'not-adjacent'`, `'degenerate-neighbour'` — malformed input.
+ *   - `'tangent-continuous'` — nothing turns here, so there is no corner to round.
+ *   - `'angle-too-shallow'` / `'angle-too-sharp'` — outside `minAngle` at either end of
+ *     the range (also reports `interiorAngle`).
+ *   - `'radius-exceeds-feature'` — the tangency pinned at a neighbour's far end: the
+ *     radius wants more room than the neighbour has.
+ *   - `'radius-exceeds-curvature'` — the radius reaches past a neighbour's local centre
+ *     of curvature, where the inward offset degenerates.
+ *   - `'no-solution'` — the inward offsets never meet at all.
  */
 export function filletCorner(a, b, radius, opts = {}) {
   if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) {
@@ -146,6 +167,13 @@ export function filletCorner(a, b, radius, opts = {}) {
   }
   const turn = cross(tIn, tOut);
   if (Math.abs(turn) <= EPS) return fail('tangent-continuous');
+
+  // Angle gates. `interiorAngle` is the corner's included angle: near π it barely bends,
+  // near 0 it doubles back.
+  const minAngle = opts.minAngle ?? DEFAULT_MIN_ANGLE;
+  const interiorAngle = Math.PI - Math.abs(Math.atan2(turn, dot(tIn, tOut)));
+  if (interiorAngle > Math.PI - minAngle) return fail('angle-too-shallow', { interiorAngle });
+  if (interiorAngle < minAngle) return fail('angle-too-sharp', { interiorAngle });
 
   // The centre lies on the inside of the turn: a left turn puts it on the left normal.
   const d = turn > 0 ? radius : -radius;
@@ -165,6 +193,20 @@ export function filletCorner(a, b, radius, opts = {}) {
   if (solved === null) return fail('no-solution');
 
   const { ta, tb } = solved;
+
+  // Feature-size gate: a tangency pinned at a neighbour's far end means the solve was
+  // clamped there rather than converging inside it — the radius is too big for the room
+  // available, which is a different failure from "the offsets never met".
+  if (ta <= EPS_PARAM || tb >= 1 - EPS_PARAM) return fail('radius-exceeds-feature');
+
+  // Curvature gate: the inward offset degenerates once the radius reaches the local
+  // centre of curvature (1 − d·κ ≤ 0), and past that point a "tangent" circle sits on
+  // the wrong side of the curve. This is the guard that stops a fillet from cutting
+  // through a tightly curved neighbour.
+  if (1 - d * curvatureAt(a, ta) <= 0 || 1 - d * curvatureAt(b, tb) <= 0) {
+    return fail('radius-exceeds-curvature');
+  }
+
   const pa = pointAt(a, ta);
   const pb = pointAt(b, tb);
   const na = normalAt(a, ta);
@@ -188,5 +230,10 @@ export function filletCorner(a, b, radius, opts = {}) {
     center,
     radius,
     turn,
+    interiorAngle,
+    // How much arc length each neighbour gives up. The path-level operator needs these
+    // to share a segment's length between the corners at both of its ends.
+    setbackA: arcLength(a) - arcLengthTo(a, ta),
+    setbackB: arcLengthTo(b, tb),
   };
 }

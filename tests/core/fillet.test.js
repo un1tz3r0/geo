@@ -202,3 +202,67 @@ test('filletCorner: a tighter offset tolerance does not change a converged answe
   assert.ok(Math.abs(loose.ta - tight.ta) < 1e-9, `${loose.ta} vs ${tight.ta}`);
   assert.ok(dist(loose.center, tight.center) < 1e-9);
 });
+
+// --- H4: guards -------------------------------------------------------------------------
+
+test('filletCorner: the angle gate rejects both a near-straight joint and a near-cusp', () => {
+  const a = line(vec2(0, 0), vec2(10, 0));
+
+  // 2° turn — 178° interior. Below the 5° default this is discretization noise, not a
+  // corner someone asked to round.
+  const shallow = filletCorner(a, line(vec2(10, 0), vec2(20, 0.35)), 0.2);
+  assert.equal(shallow.ok, false);
+  assert.equal(shallow.reason, 'angle-too-shallow');
+  assert.ok(shallow.interiorAngle > (177 * Math.PI) / 180);
+
+  // Lowering the gate lets the same corner through.
+  assert.equal(filletCorner(a, line(vec2(10, 0), vec2(20, 0.35)), 0.2, { minAngle: 0.01 }).ok, true);
+
+  // A 2° spike doubling back: the fillet would have to reach absurdly far along both
+  // sides, so it is refused from the other end of the range.
+  const spike = filletCorner(a, line(vec2(10, 0), vec2(0, 0.35)), 0.2);
+  assert.equal(spike.ok, false);
+  assert.equal(spike.reason, 'angle-too-sharp');
+});
+
+test('filletCorner: a radius past the local centre of curvature is refused', () => {
+  // A left-turning corner at the origin whose neighbours both curve *toward* the inside
+  // of the turn with radius 3 (centres at (0,3) and (−3,0)). A fillet of radius 5 would
+  // put its centre beyond those centres of curvature, where the inward offset has folded
+  // through itself and a "tangent" circle sits on the wrong side of the curve.
+  const a = arc(vec2(-3, 3), vec2(0, 0), 3, 3, 0, false, true);
+  const b = arc(vec2(0, 0), vec2(-3, 3), 3, 3, 0, false, true);
+  const res = filletCorner(a, b, 5);
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.reason === 'radius-exceeds-curvature' || res.reason === 'no-solution',
+    `unexpected reason ${res.reason}`,
+  );
+  // A radius comfortably inside the curvature limit is fine.
+  assert.equal(filletCorner(a, b, 0.5).ok, true);
+});
+
+test('filletCorner: setbacks report what each neighbour gives up', () => {
+  // 90° corner, r=2 → each straight neighbour loses exactly r·tan(45°) = 2.
+  const res = filletCorner(line(vec2(0, 0), vec2(10, 0)), line(vec2(10, 0), vec2(10, 10)), 2);
+  assert.ok(Math.abs(res.setbackA - 2) < 1e-12, `setbackA ${res.setbackA}`);
+  assert.ok(Math.abs(res.setbackB - 2) < 1e-12, `setbackB ${res.setbackB}`);
+  assert.ok(Math.abs(res.interiorAngle - Math.PI / 2) < 1e-12);
+
+  // A sharper corner gives up more of each side, which is what the path-level budget
+  // has to divide when both ends of one segment are being filleted.
+  const sharp = filletCorner(line(vec2(0, 0), vec2(10, 0)), line(vec2(10, 0), vec2(2, 4)), 2);
+  assert.ok(sharp.setbackA > res.setbackA);
+});
+
+test('filletCorner: a radius that eats a whole neighbour is refused by feature size', () => {
+  // The outgoing segment is only 1 long; a radius of 3 at a 90° corner needs 3 of it.
+  const res = filletCorner(line(vec2(0, 0), vec2(10, 0)), line(vec2(10, 0), vec2(10, 1)), 3);
+  assert.equal(res.ok, false);
+  assert.ok(
+    res.reason === 'radius-exceeds-feature' || res.reason === 'no-solution',
+    `unexpected reason ${res.reason}`,
+  );
+  // Small enough to fit inside the short neighbour: accepted.
+  assert.equal(filletCorner(line(vec2(0, 0), vec2(10, 0)), line(vec2(10, 0), vec2(10, 1)), 0.4).ok, true);
+});
