@@ -70,6 +70,19 @@ Constructors (arcs are kept as true arcs, never flattened):
   `{origin:'flatten', of, tolerance}`. `offsetSegment`'s *fitted* chains are marked
   `{origin:'offset-fit', …}`; its exact line/circular-arc offsets are deliberately not.
 
+## Corners (F10)
+
+- `pathCorners(path, opts?) → [{subpathIndex, inIndex, outIndex, point, tangentIn,
+  tangentOut, normal, turn, interiorAngle, convex, smooth, cusp}]` — every junction
+  between two consecutive boundary segments, seam and implicit closing chord included;
+  the free ends of an open subpath are not corners. `inIndex`/`outIndex` address
+  `boundarySegments(subpath)`. `turn` is the signed angle from the incoming to the
+  outgoing tangent in (−π, π] (positive = left, 0 = tangent-continuous, ±π = cusp);
+  `interiorAngle` = π − |turn| is the included angle a minimum-angle gate wants.
+  `convex` is relative to the subpath's own orientation (so it does not flip when the
+  same shape is drawn backwards), and is `null` for open subpaths. `opts.smoothTolerance`
+  (radians, default `EPS_TANGENT`) sets the `smooth`/`cusp` flags.
+
 ## Paths
 
 - `subpath(segments, {closed?}) → {segments, closed}`

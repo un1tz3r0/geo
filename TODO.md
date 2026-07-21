@@ -241,7 +241,7 @@ degenerate geometry rather than guess at it.
       `meta` convention (optional field, propagated by splitAt/subsegment/reverseSegment,
       dropped by SVG I/O and booleans); `linearizePath(pth, tol)` marking its output
       `meta.origin='flatten'`; offsetSegment fit chains marked `origin:'offset-fit'`
-- [ ] H2: `core/corners.js` — `pathCorners(pth)`: every interior junction plus the seam
+- [x] H2: `core/corners.js` — `pathCorners(pth)`: every interior junction plus the seam
       of closed subpaths (via cut.js `boundarySegments`), reporting
       {subpathIndex, segIndex, point, tangentIn, tangentOut, turn, angle, convexity}
       + tests (open vs closed, seam, tangent-continuous joints reported with angle≈π)

@@ -223,3 +223,10 @@ test('public API exposes the F10 kernel groundwork (Phase 11, H1)', () => {
   const flat = linearizePath(parsePath('M0 0 C2 4 6 4 8 0'), 0.1);
   assert.equal(metaOf(flat.subpaths[0].segments[0]).origin, 'flatten');
 });
+
+test('public API exposes corner enumeration (Phase 11, H2)', () => {
+  assert.ok('pathCorners' in api);
+  const corners = api.pathCorners(api.parsePath('M0 0 L4 0 L4 4 L0 4 Z'));
+  assert.equal(corners.length, 4);
+  assert.ok(corners.every((c) => Math.abs(c.interiorAngle - Math.PI / 2) < 1e-12));
+});

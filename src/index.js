@@ -71,6 +71,7 @@ export {
 } from './core/path.js';
 export { windingAt, containsPoint } from './core/winding.js';
 export { linearizePath } from './core/linearize.js';
+export { pathCorners } from './core/corners.js';
 export { nearestPointToPath } from './core/nearest.js';
 
 // --- nearest path → path (F7) ---
