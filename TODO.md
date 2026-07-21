@@ -274,13 +274,20 @@ degenerate geometry rather than guess at it.
       (clamp/skip/error) and the `verify` self-intersection post-probe moved here from H4
       + tests (polygon exactness, arc-neighbor cases, closed-seam corner, budget
       conflicts, raster-area sanity, fillRule preserved)
-- [ ] H6: `core/unfillet.js` detection — `findFillets(pth, opts)`:
+- [x] H6: `core/unfillet.js` detection — `findFillets(pth, opts)`:
       arc-ness (true arc with rx≈ry, or least-squares circle fit to a quad/cubic with a
       max-deviation check) / line-ness for chamfers; tangent continuity at both joints;
       **evenness** — center equidistant (=r) from both neighbors with the tangency points
       at the joints; radiusRange and minAngle gates; `meta.origin` used as a hint only
       (detection must work on tag-free imported paths)
-      + tests over hand-built and offset/stroke-derived geometry
+      + tests over hand-built and offset/stroke-derived geometry.
+      Also lands `meetExtended(a, b)` in corners.js (hoisted for Phase 12): extend both
+      neighbours past their endpoints via `subsegment` and return the crossing *in front
+      of* both — never one inside them. **Finding:** a chamfer is not locally
+      distinguishable from an ordinary edge — every edge of a chamfered square is an even
+      bridge between two corners, and a near-regular octagon reads both ways at once. The
+      radius range is what separates them (as specified); where it cannot, the detector
+      reports both readings instead of picking one.
 - [ ] H7: unfillet — **degenerate-run rejection** (the crux): group maximal runs of
       adjacent candidates; reject a run when radii vary slowly, sweeps are small
       (≤ sliverAngle, default 15°), interleaved spans are short relative to r, and the

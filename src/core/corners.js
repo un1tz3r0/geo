@@ -16,8 +16,10 @@
 import { nodeNormals } from './sample.js';
 import { boundarySegments } from './cut.js';
 import { subpathArea } from './area.js';
-import { cross, dot } from './vec2.js';
-import { EPS_TANGENT } from './tolerance.js';
+import { subsegment, arcLength, startPoint, endPoint } from './segment.js';
+import { intersectSegments } from './intersections.js';
+import { cross, dot, dist } from './vec2.js';
+import { EPS, EPS_PARAM, EPS_TANGENT } from './tolerance.js';
 
 /**
  * Every corner of a path.
@@ -74,4 +76,59 @@ export function pathCorners(pth, opts = {}) {
     });
   }
   return out;
+}
+
+/**
+ * Extend two segments past their endpoints until they meet, and report where.
+ *
+ * This is the inverse of trimming a corner: given the two neighbours a fillet or chamfer
+ * left behind, it recovers the corner they used to share. `a` is extended forward past
+ * its end and `b` backward past its start (exactly, via `subsegment` outside [0,1]), and
+ * the nearest crossing of the two extensions is returned in the *originals'* parameter
+ * space — so `ta > 1` and `tb < 0` for a genuine recovery.
+ *
+ * Returns null when the extensions never meet within the budget, which is the honest
+ * answer for neighbours that were never trimmed from a common corner.
+ *
+ * @param {object} a
+ * @param {object} b
+ * @param {{extendFactor?: number}} [opts]  how far to reach, as a multiple of the gap
+ *   between a's end and b's start (default 4)
+ * @returns {{point:{x,y}, ta:number, tb:number} | null}
+ */
+export function meetExtended(a, b, opts = {}) {
+  const factor = opts.extendFactor ?? 4;
+  const gap = dist(endPoint(a), startPoint(b));
+  const lenA = arcLength(a);
+  const lenB = arcLength(b);
+  if (lenA <= EPS || lenB <= EPS) return null;
+
+  // Reach `factor` gaps beyond each end, expressed in each segment's own parameter scale.
+  // A hairline gap still gets a usable reach: a corner recovered from two nearly-touching
+  // neighbours needs only a sliver of extension, but the arithmetic must not collapse.
+  const reach = Math.max(gap * factor, Math.max(lenA, lenB) * 1e-3);
+  const fa = Math.min(reach / lenA, 4);
+  const fb = Math.min(reach / lenB, 4);
+
+  let extA;
+  let extB;
+  try {
+    extA = subsegment(a, 0, 1 + fa);
+    extB = subsegment(b, -fb, 1);
+  } catch {
+    return null; // an arc asked to sweep a full turn cannot be extended that far
+  }
+
+  const { points } = intersectSegments(extA, extB);
+  let best = null;
+  for (const h of points) {
+    const ta = h.tA * (1 + fa);
+    const tb = -fb + h.tB * (1 + fb);
+    // Only crossings *past* both endpoints reconstruct a corner; a crossing inside the
+    // segments means they already overlap, which is a different situation entirely.
+    if (ta < 1 - EPS_PARAM || tb > EPS_PARAM) continue;
+    const over = ta - 1 + -tb;
+    if (best === null || over < best.over) best = { point: h.point, ta, tb, over };
+  }
+  return best === null ? null : { point: best.point, ta: best.ta, tb: best.tb };
 }
