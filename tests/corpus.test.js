@@ -18,6 +18,7 @@ import { intersectSegments } from '../src/core/intersections.js';
 import { cutPath } from '../src/core/cut.js';
 import { windingAt, containsPoint } from '../src/core/winding.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
+import { nearestPathToPath, isIntervalWitness } from '../src/core/distance.js';
 import { samplePath } from '../src/core/sample.js';
 import { pathBoundingBox, path } from '../src/core/path.js';
 import { booleanPath, simplify } from '../src/core/boolean.js';
@@ -49,6 +50,15 @@ const OPS = {
   'nearest.pathPoint': (input, args) => nearestPointToPath(args.q, parsePath(input)),
   'path.sample': (input, args) => samplePath(parsePath(input), args),
   'path.contains': (input, args) => containsPoint(parsePath(input), args.q, args.fillRule),
+  // F7. Distance is a portable observable; the witness *addresses* (segIndex/t) are not
+  // fully portable when a tie is resolved differently, so cases assert the distance and
+  // whether the tie widened to an interval.
+  'nearest.pathDistance': (input, args) =>
+    nearestPathToPath(parsePath(input), parsePath(args.other), args.opts).distance,
+  'nearest.pathWitnessKind': (input, args) => {
+    const hit = nearestPathToPath(parsePath(input), parsePath(args.other), args.opts);
+    return isIntervalWitness(hit.a) && isIntervalWitness(hit.b) ? 'interval' : 'point';
+  },
   'raster.coverage': (input, args) => rasterize(parsePath(input), args),
   'raster.coverageSum': (input, args) =>
     rasterize(parsePath(input), args).data.reduce((a, b) => a + b, 0),

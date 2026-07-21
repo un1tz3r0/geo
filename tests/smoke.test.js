@@ -176,3 +176,28 @@ test('public API exposes the raster + winding surface (Phase 3)', () => {
     assert.ok(name in api, `missing export: ${name}`);
   }
 });
+
+test('public API exposes the nearest-path-to-path surface (Phase 9, F7)', () => {
+  for (const name of [
+    'segmentDistance',
+    'nearestPathToPath',
+    'nearestRuns',
+    'isIntervalWitness',
+    'growEquidistantRun',
+    'antiParallelAt',
+    'oppositePoint',
+    'matchedRuns',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+
+  // End-to-end through the public surface: two parallel strokes, one width apart.
+  const { parsePath, nearestPathToPath, isIntervalWitness, stroke, matchedRuns } = api;
+  const hit = nearestPathToPath(parsePath('M0 0 L10 0'), parsePath('M0 3 L10 3'));
+  assert.ok(Math.abs(hit.distance - 3) < 1e-9);
+  assert.ok(isIntervalWitness(hit.a), 'parallel lines tie over a positive-length run');
+
+  const outline = stroke(parsePath('M0 0 L20 0'), { width: 4, cap: 'butt' });
+  const runs = matchedRuns(outline, outline, { distanceRange: [1, 10] });
+  assert.ok(runs.length >= 1 && Math.abs(runs[0].distance - 4) < 1e-6);
+});

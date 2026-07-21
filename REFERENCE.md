@@ -84,6 +84,47 @@ Constructors (arcs are kept as true arcs, never flattened):
   direction `normalize(perp(tIn) + perp(tOut))`, falling back to `perp(tIn)` at a 180°
   cusp; open endpoints repeat their single tangent.
 
+## Nearest path → path (F7)
+
+Distance is **boundary-to-boundary**: nested but disjoint outlines report the gap
+between them, not zero. A `Witness` is either a point (`{subpathIndex, segIndex, t,
+point}`) or a parameter *interval* (`{subpathIndex, segIndex, t0, t1, point0, point1}`)
+when a positive-measure set of point pairs ties for the minimum — parallel stretches,
+concentric arcs, coincident overlaps. Use `isIntervalWitness` to tell them apart.
+
+- `segmentDistance(a, b) → {dist, tA, tB, pA, pB}` — nearest point pair between two
+  segments. Closed form for line/line and concentric circular arcs; exact parameters
+  from the F6 intersection contract when the pair crosses; otherwise flatten-seeded
+  alternating projection plus a guarded 2×2 Newton polish on `∇‖A(tA) − B(tB)‖² = 0`.
+- `nearestPathToPath(a, b, opts?) → {distance, a: Witness, b: Witness} | null` —
+  branch-and-bound over segment pairs with bbox↔bbox lower bounds. `opts.intervals =
+  false` forces point witnesses; `opts.tolerance` is the distance window a tie must hold
+  within (default `EPS_COINCIDENT`); `opts.minRunLength` is the arc length a tie must
+  span to be reported as an interval (default `1e-3 ×` the bbox diagonal of `a`).
+  `null` when either path has no drawn segments.
+- `nearestRuns(a, b, opts?) → [{distance, a: Witness, b: Witness}]` — the whole tied
+  set, longest run first, deduped. Runs are per segment pair: a tie continuing across a
+  junction is consecutive entries, not one merged witness.
+- `isIntervalWitness(w) → boolean`.
+- `growEquidistantRun(a, b, tA, target, eps?) → {tA0, tA1, tB0, tB1, length}` — grow a
+  pair into the maximal stretch holding `target` apart. `length` is arc length along `a`.
+
+### Ribbon primitives
+
+Hoisted for F11 (centerline recovery), useful on their own:
+
+- `antiParallelAt(a, b, tA, tB, eps?) → boolean` — do the tangents oppose within `eps`?
+- `oppositePoint(path, loc, opts?) → {point, distance, subpathIndex, segIndex, t,
+  antiparallel} | null` — cast the inward normal from a boundary location and report the
+  first re-hit. Inward is decided by the fill; open subpaths probe both directions.
+  `opts.target` probes a different path (default: the same path — the self-facing case).
+- `matchedRuns(a, b, opts?) → [{distance, spread, length, a: [span], b: [span]}]` —
+  maximal stretches running equidistant and anti-parallel, **stitched across segment
+  junctions** (a `span` is `{subpathIndex, segIndex, t0, t1}`). Pass the same path twice
+  for a stroke outline. `distance` is the run's mean separation, `spread` its max−min —
+  how constant the ribbon is. Options: `spacing`, `distanceRange`, `distanceTolerance`
+  (default `FLATNESS`), `angleTolerance`, `minRunLength`.
+
 ## Winding / containment
 
 - `windingAt(path, q) → number` — exact signed winding number of the filled path around

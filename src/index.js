@@ -67,6 +67,18 @@ export {
 } from './core/path.js';
 export { windingAt, containsPoint } from './core/winding.js';
 export { nearestPointToPath } from './core/nearest.js';
+
+// --- nearest path → path (F7) ---
+export {
+  segmentDistance,
+  nearestPathToPath,
+  nearestRuns,
+  isIntervalWitness,
+  growEquidistantRun,
+  antiParallelAt,
+  oppositePoint,
+  matchedRuns,
+} from './core/distance.js';
 export { samplePath, nodeNormals } from './core/sample.js';
 
 // --- offset / stroke (F5) ---

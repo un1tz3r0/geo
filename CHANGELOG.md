@@ -5,6 +5,32 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-21
 
 ### Added
+- **Phase 9 — F7 nearest path → path** (`src/core/distance.js`):
+  - `segmentDistance(a, b)` — nearest point pair between two segments. Closed form for
+    line/line (Ericson's clamped-projection formulation, degenerate-safe) and for
+    concentric circular arcs; exact parameters from the F6 intersection contract when
+    the pair crosses; otherwise a flatten-seeded alternating projection followed by a
+    Newton polish on `∇‖A−B‖² = 0` that rejects any step which fails to decrease it.
+  - `nearestPathToPath(a, b, opts?)` — branch-and-bound over segment pairs with
+    bbox↔bbox lower bounds. Distance is boundary-to-boundary (nested disjoint outlines
+    report their gap, not zero); the closing chord participates and is addressed as
+    `segIndex = segments.length`.
+  - **Interval witnesses** per brief §5: a positive-measure tie (parallel stretches,
+    concentric arcs, coincident overlaps) returns `{t0, t1, point0, point1}` on both
+    sides. Detection re-walks every pair that could match the minimum, because the tie
+    usually surfaces on a different pair than branch-and-bound's winner; interval vs
+    point is decided by run *length*, since a transversal minimum broadens quadratically
+    and so grows a microscopic run under any finite ε. `nearestRuns` returns the whole
+    tied set, `isIntervalWitness` discriminates, `growEquidistantRun` is the primitive.
+  - **Ribbon primitives hoisted for Phase 12 (F11):** `oppositePoint` (inward-normal ray
+    from a boundary location to its first re-hit, with the anti-parallel test) and
+    `matchedRuns` (maximal equidistant anti-parallel stretches, stitched across segment
+    junctions, mirror sightings deduped) — the "where is there a stroke, and how wide"
+    probe. Plus `antiParallelAt`.
+  - Exports in `src/index.js`; 33 unit tests in `tests/core/distance.test.js` (dense
+    sampling oracles for every segment-type pair) and 8 corpus cases in
+    `tests/corpus/nearest-path.json` (new ops `nearest.pathDistance`,
+    `nearest.pathWitnessKind`). 363 tests passing.
 - **Planned Phase 11 — F10 corner treatments** (`fillet` / `chamfer` / `unfillet` /
   `unchamfer`), a feature family missing from the original brief. No code yet; this is
   the specification. `TODO.md` gains the phase (items H1–H8) plus placeholders for

@@ -162,8 +162,44 @@ centers; construction lines dashed in the secondary accent color). HTML + canvas
       files were missing their closing `</script>` tag (browser kept the script in
       the DOM but never executed it — silent blank page).
 
-## Phase 9 — F7 nearest path → path (brief §10)
-- [ ] not yet planned (items lettered F*)
+## Phase 9 — F7 nearest path → path (brief §5, §10) ✅
+Items lettered **N1–N5** (not F*, which would collide with the feature codes F0–F11).
+Contract per brief §5: `{distance, a: Witness, b: Witness}` where a Witness is either a
+point (`{subpathIndex, segIndex, t, point}`) or a parameter *interval*
+(`{subpathIndex, segIndex, t0, t1, …}`) when a positive-measure set of points ties
+within ε. Distance is **boundary-to-boundary**, not region-to-region (nested disjoint
+boundaries report their gap, not zero).
+- [x] N1: `core/distance.js` — `segmentDistance(a, b)`: nearest point pair between two
+      segments. Closed form for line/line (incl. parallel/degenerate) and the concentric
+      circular-arc case; generic = flatten-seeded alternating projection (kernel
+      `nearestPoint` ping-pong) then a 2×2 Newton polish on ∇‖A(ta)−B(tb)‖² = 0, with a
+      bracket guard. Returns {dist, tA, tB, pA, pB, tangential} + per-type-pair tests
+      (16 pairs, cross-checked against dense sampling)
+- [x] N2: `nearestPathToPath(a, b)` — branch-and-bound over segment pairs ordered by
+      bbox↔bbox lower bounds (mirrors `nearestPointToPath`'s pruning), boundary walk
+      includes the closing chord (`boundarySegments`), zero-distance short-circuit via
+      the F6 intersection probe. Point witnesses only + tests (disjoint circles, nested,
+      touching, crossing → 0, open vs closed, empty-path null)
+- [x] N3: interval witnesses — detect ties (**all** pairs within ε of the minimum, not
+      just the branch-and-bound winner: a parallel stretch usually surfaces on a
+      different pair than the one b&b settles on) and grow each into a maximal parameter
+      run by bisecting the |d(t) − dmin| ≤ ε boundary; drop entries subsumed by a longer
+      run; `nearestRuns` returns the whole tied set, longest first. Runs stay
+      **per segment pair** — a Witness addresses one segment, so a tie continuing across
+      a junction is consecutive entries, not one merged witness; cross-junction
+      stitching moved to N4, which is where F11 actually needs it. Interval vs point is
+      decided by run *length* (`minRunLength`, default 1e-3 × bbox diagonal), because a
+      transversal minimum broadens quadratically and so grows a microscopic run under
+      any finite ε + tests (parallel lines, concentric arcs, coincident overlap, a
+      genuine single-point minimum stays a point witness)
+- [x] N4: **hoisted primitives for Phase 12 (F11)** — `oppositePoint(pth, loc, opts)`
+      (inward-normal ray from a boundary location to its first re-hit, with distance and
+      the anti-parallel tangent test) and `matchedRuns(a, b, opts)` (maximal stretches
+      running equidistant and anti-parallel, as witness-interval pairs; `a === b` is the
+      stroke-outline case). Built on N1/N3, exported in their own right + tests
+- [x] N5: `index.js` exports + layering smoke test; corpus `nearest-path.json`;
+      REFERENCE section; DESIGN "Nearest path → path" (witness contract, pruning,
+      tie/interval rule); CHANGELOG
 - **Hoisted requirement (for Phase 12, F11):** the sub-feature *interval* witness
   (`{segIndex, t0, t1}`, brief §5) is exactly the "these two boundary stretches run
   equidistant and anti-parallel" primitive that centerline recovery needs. Design it as

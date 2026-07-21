@@ -315,6 +315,52 @@ is kept semantically identical so knot behavior matches FontForge.
   nearest-point Hausdorff), never structural or byte equality. Corpus cases use
   containment probes away from the boundary and deviation-vs-zero observables.
 
+## Nearest path → path (Phase 9, F7)
+
+`nearestPathToPath` mirrors `nearestPointToPath`'s branch-and-bound: every segment pair
+gets a bbox↔bbox lower bound, pairs are visited in ascending-bound order, and the walk
+stops once the next bound cannot beat the best pair. Per-pair minima come from
+`segmentDistance`, which prefers closed forms (line/line, concentric circular arcs) and
+the F6 intersection contract (a crossing pair's minimum is not a stationary point of
+`f = ‖A−B‖²`, so iteration alone would only approach it from one side), falling back to
+flatten-seeded alternating projection plus a guarded Newton polish.
+
+Distance is **boundary-to-boundary**, not region-to-region: two nested but disjoint
+outlines report their gap. Containment is never consulted.
+
+### The interval-witness rule
+
+The brief requires a Witness to become a parameter *interval* when a positive-measure
+set of pairs ties. Two things make that non-obvious in practice:
+
+1. **A tie is not confined to the winning pair.** Branch-and-bound settles on the first
+   pair to reach the minimum and strictly-better never displaces it, so a parallel
+   stretch usually surfaces on a *different* pair than the winner (typically a corner
+   pair reaching the same distance first). Interval detection therefore re-walks every
+   pair whose lower bound could match the minimum, grows each into a run, drops runs
+   subsumed by longer ones, and prefers the longest.
+2. **Length, not flatness, is the discriminator.** Near a transversal minimum
+   `d(t) ≈ dmin + c(t − t*)²`, so *any* finite tolerance admits a short run around an
+   honest point minimum. A tie is therefore only reported as an interval once its run
+   exceeds `minRunLength` (default `1e-3 ×` the bounding-box diagonal). The flip side is
+   that an interval's endpoints sit at the tolerance boundary rather than exactly at the
+   geometric corner — with a `1e-9` distance window that is ~`1e-4` of position slop,
+   which is inherent to a quadratically-flat boundary rather than a bug.
+
+Runs stay **per segment pair**, because a Witness addresses one segment: a tie that
+continues across a junction comes back as consecutive entries from `nearestRuns`.
+Cross-junction stitching lives in `matchedRuns`, where F11 actually needs it.
+
+### Ribbon primitives (hoisted for F11)
+
+`oppositePoint` casts a boundary location's inward normal (inward decided by the fill,
+both directions tried on an open subpath) and reports the first re-hit. `matchedRuns`
+walks a boundary by arc length, matches each sample to its opposite, and groups
+consecutive samples that keep the same facing feature at the same distance — ending a
+run exactly where a cap, a join, a taper, or a different stroke begins. Walking a path
+against itself finds every ribbon twice, once from each side, so mirror sightings are
+deduped.
+
 ## Corner treatments (Phase 11, F10) — planned
 
 Not in the original brief; added 2026-07-21. Four operators, two directions.
@@ -450,7 +496,10 @@ medial-axis guesswork.
   `spiroToPath` (solver + emission, all FF knot types) and `pathToSpiro`
   (deviation-driven fitting), tolerance-contract tests. 318 tests passing.
 - **Examples (done):** interactive demo gallery under `examples/` (X1–X7).
-- **Next:** F7 nearest path-to-path (Phase 9), F8 fill-between (Phase 10) per brief §10,
+- **Phase 9 (done):** F7 nearest path → path — `segmentDistance`, `nearestPathToPath`
+  with interval witnesses, `nearestRuns`, and the `oppositePoint`/`matchedRuns` ribbon
+  primitives hoisted for F11. 363 tests passing.
+- **Next:** F8 fill-between (Phase 10) per brief §10,
   then F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer) and F11
   centerline recovery (Phase 12 — "unstroke"). Phases 11–12 were added 2026-07-21 and
   are absent from the original brief; see the two sections above. F7 and F10 carry
