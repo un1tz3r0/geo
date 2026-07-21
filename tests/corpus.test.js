@@ -24,6 +24,8 @@ import { pathBoundingBox, path } from '../src/core/path.js';
 import { booleanPath, simplify } from '../src/core/boolean.js';
 import { pathArea } from '../src/core/area.js';
 import { fillBetween, areaBetween } from '../src/core/between.js';
+import { filletPath, chamferPath } from '../src/core/corner-ops.js';
+import { unfilletPath, findFillets } from '../src/core/unfillet.js';
 import { spiroToPath } from '../src/spiro/spiro.js';
 import { pathToSpiro } from '../src/spiro/fit.js';
 import { offsetPath } from '../src/core/offset.js';
@@ -90,6 +92,31 @@ const OPS = {
     fillBetween(parsePath(input), parsePath(args.other), args.opts).subpaths.length,
   'between.contains': (input, args) =>
     containsPoint(fillBetween(parsePath(input), parsePath(args.other), args.opts), args.q),
+  // F10 corner treatments. Areas and containment are portable; segment counts are only
+  // used where they are geometry-determined (one arc per rounded corner).
+  'fillet.area': (input, args) => pathArea(filletPath(parsePath(input), args)),
+  'fillet.arcCount': (input, args) =>
+    filletPath(parsePath(input), args).subpaths.reduce(
+      (n, sp) => n + sp.segments.filter((s) => s.type === 'arc').length,
+      0,
+    ),
+  'chamfer.area': (input, args) => pathArea(chamferPath(parsePath(input), args)),
+  'unfillet.deviation': (input, args) => {
+    // Round-trip observable: how far the un-filleted result strays from the original.
+    const original = parsePath(input);
+    const back = unfilletPath(filletPath(original, args), args);
+    let worst = 0;
+    for (const pair of [
+      [original, back],
+      [back, original],
+    ]) {
+      for (const s of samplePath(pair[0], { count: 100 })) {
+        worst = Math.max(worst, nearestPointToPath(s.point, pair[1]).dist);
+      }
+    }
+    return worst;
+  },
+  'unfillet.acceptedCount': (input, args) => findFillets(parsePath(input), args).filter((f) => f.ok).length,
   // F9 spiro. Conversions are approximate by contract — expectations are shape
   // observables with explicit tolerances (containment probes away from the
   // boundary; round-trip deviation numbers compared against 0 within tol).

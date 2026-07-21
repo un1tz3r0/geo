@@ -390,9 +390,11 @@ Mixed open/closed input throws rather than guessing. Silently closing the open p
 invent a boundary the caller never drew, and there is no defensible default for "the
 region between a curve and a disc".
 
-## Corner treatments (Phase 11, F10) — planned
+## Corner treatments (Phase 11, F10)
 
-Not in the original brief; added 2026-07-21. Four operators, two directions.
+Not in the original brief; added 2026-07-21. Four operators, two directions. Implemented
+in H1–H8; what follows is the design as built, with the two places reality differed from
+the plan called out.
 
 ### Forward: `fillet` / `chamfer`
 
@@ -401,7 +403,10 @@ radius `r` tangent to both, on the inside of the turn. Solve, in order:
 
 1. **Seed** — offset both neighbors inward by `r` (`offsetSegment`, exact for line and
    circular arc, fitted cubics otherwise) and intersect the two chains
-   (`intersectSegments`); take the hit nearest the corner as the trial center.
+   (`intersectSegments`); take the hit nearest the corner as the trial center. *The
+   planned separate closed form for line/line and line/arc turned out to be unnecessary:
+   those offsets are exact and their intersections closed-form, so the seed alone already
+   solves them exactly.*
 2. **Polish** — 2×2 Newton on the exact tangency system
    `A(ta) + r·n_A(ta) − B(tb) − r·n_B(tb) = 0`, whose Jacobian columns are
    `A'(ta)·(1 − r·κ_A(ta))` and `−B'(tb)·(1 − r·κ_B(tb))` (Frenet, with the library's
@@ -438,10 +443,25 @@ Detection ladder per interior segment `F` with neighbors `P`, `N`:
 4. **Range gates** — radius within `[rmin, rmax]`; the reconstructed corner must turn by
    at least `minAngle` (a near-straight reconstruction means there was no corner).
 5. **Degenerate-run rejection** — the crux. Runs of small arc slivers with slowly-varying
-   radii, short interleaved spans, and a joint polyline that fits a *single* much larger
-   line or circle within tolerance are **linearization artifacts**, not design intent:
-   rejected as `linearization-run`. `meta.origin` (see Value types) short-circuits this
-   wherever we produced the path ourselves, but the geometric test stands alone.
+   radii and a joint polyline that fits a *single* much larger line or circle within
+   tolerance are **linearization artifacts**, not design intent: rejected as
+   `linearization-run`. `meta.origin` (see Value types) is consulted as a hint wherever we
+   produced the path ourselves, but the geometric test stands alone and is what the tests
+   exercise (they round-trip through SVG text first, stripping every tag).
+
+   *One planned condition was wrong and was dropped: "short interleaved spans". In a
+   linearize-then-fillet artifact the spans are the polygon's chords, far **longer** than
+   the sliver radii — a 32-gon of radius 100 rounded at 1.5 has 19-long spans. Requiring
+   short spans made the rejection never fire on the case it exists for. What actually
+   separates design from discretization is the **sweep**: a rounded hexagon's vertices lie
+   on a circle too, but a 60° arc is nobody's discretization noise.*
+
+   A second finding, from the chamfer side: **a chamfer has no purely local signature.**
+   Every edge of a chamfered square is an even bridge between two corners — including the
+   original edges, which bridge the corners the chamfers created — and a near-regular
+   octagon reads as a chamfered square and a crude circle simultaneously. The radius range
+   separates them when the chamfer is small relative to what it cut; where it cannot, the
+   detector reports both readings rather than picking one.
 
 Removal extends `P` and `N` past their endpoints (`subsegment` with parameters outside
 `[0,1]` — Bézier unsplit / arc theta extension), meets them with `intersectSegments`, and
@@ -451,6 +471,14 @@ extension budget. Round-trip is exact for polygons: `unfillet(fillet(poly, r)) =
 Note that a round stroke join *is* a fillet by this definition, so `unfillet` converts a
 round-joined outline to a mitered one — correct, and a documented behaviour rather than
 a bug.
+
+The path-level operators add what a per-corner solver cannot know: selection (the radius
+may be a function of the corner), the shared trim budget, and verification. The budget
+handles two distinct failures with one mechanism — a corner too big to fit between its own
+neighbours, and two corners that each fit but together want more of the segment between
+them than exists — because under `overlap: 'clamp'` both are answered by asking for less
+and re-solving. `'skip'` and `'error'` keep the distinction visible, reserving
+`budget-shared` for genuine sum-overflow.
 
 ## Centerline recovery — "unstroke" (Phase 12, F11) — planned
 
@@ -531,7 +559,11 @@ medial-axis guesswork.
 - **Phase 10 (done):** F8 — exact `pathArea` (Green's theorem, hoisted for F11's erosion
   width estimator) plus `fillBetween`/`areaBetween` over both readings of "between".
   396 tests passing.
-- **Next:** F10 corner treatments (Phase 11 — fillet/chamfer/unfillet/unchamfer) and F11
-  centerline recovery (Phase 12 — "unstroke"). Phases 11–12 were added 2026-07-21 and
-  are absent from the original brief; see the two sections above. F7 and F10 carry
-  hoisted requirements for Phase 12 (interval witness, `subsegment`/`meetExtended`).
+- **Phase 11 (done, H1–H8):** F10 corner treatments — `subsegment` over arbitrary ranges
+  and the advisory `meta` convention, `pathCorners`, `filletCorner`/`chamferCorner`,
+  `filletPath`/`chamferPath` with the shared budget and self-intersection verification,
+  and the un-fillet detection ladder with degenerate-run rejection. 484 tests passing.
+  Remaining: H9, the `examples/corners.html` demo.
+- **Next:** F11 centerline recovery (Phase 12 — "unstroke"), added 2026-07-21 and absent
+  from the original brief; see the section above. F7 and F10 carry its hoisted
+  requirements (interval witness, `subsegment`/`meetExtended`, fixed-radius unfillet).

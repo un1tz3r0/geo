@@ -231,7 +231,7 @@ them." Two input shapes, one contract: `fillBetween(a, b, opts) → Path` and
       simplified result, so crossing ribbons count each lobe positively); index exports
       + layering smoke test; corpus `between.json`; REFERENCE + DESIGN + CHANGELOG
 
-## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer
+## Phase 11 — F10 corner treatments: fillet / chamfer / unfillet / unchamfer (H1–H8 ✅)
 Plan: `~/.claude/plans/okay-claude-i-d-like-floofy-meadow.md` · scope per user (2026-07-21).
 Missing from the original brief; runs after F7/F8. Forward ops must be *exactly* tangent
 (Newton-polished, not merely offset-approximation-accurate); reverse ops must refuse
@@ -300,16 +300,20 @@ degenerate geometry rather than guess at it.
       it exists for. Small sweeps are what keep a rounded hexagon on the design side.
       + tests: a linearized circle with tiny fillets is left untouched; a genuine
       3-corner rounded polygon is not; near-threshold cases both ways
-- [ ] H8: unfillet — removal + API: extend both neighbors with `subsegment` beyond
+- [x] H8: unfillet — removal + API: extend both neighbors with `subsegment` beyond
       [0,1] (budget `extendFactor`, default 4× the fillet chord), meet via
       `intersectSegments`, require the corner on the outside of the removed arc, trim
       and rechain; `unfilletPath` / `unchamferPath` (+ combined `uncornerPath`);
       round-trip tests (`unfillet(fillet(poly,r)) ≈ poly` exactly for polygons,
       `fillet(unfillet(x),r) ≈ x`, idempotence, `unfillet(stroke(round-join))` →
       mitered outline — documented behaviour); index exports + layering smoke test;
-      corpus `corners.json`; demo `examples/corners.html` (X8: draggable polygon/curve,
-      live radius slider, skipped-corner reasons drawn as construction annotations,
-      unfillet toggle); DESIGN/REFERENCE/CHANGELOG
+      corpus `corners.json`; DESIGN/REFERENCE/CHANGELOG.
+      Removal refuses rather than reconstructs when the recovered corner sits *inside*
+      the arc it would replace (`corner-inside-arc`) or when two treatments share a
+      neighbour (`adjacent-removal`).
+- [ ] H9: demo `examples/corners.html` (X8: draggable polygon/curve, live radius slider,
+      skipped-corner reasons drawn as construction annotations, unfillet toggle) —
+      split out of H8, which is library-complete on its own
 - **Hoisted requirements (for Phase 12, F11):** `subsegment` (H1) and the
   extend-and-meet step of H8 must be exported as named, independently-tested helpers
   (`subsegment`, `meetExtended(a, b, opts)`) rather than living inside `unfilletPath` —

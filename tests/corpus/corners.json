@@ -1,0 +1,74 @@
+[
+  {
+    "id": "fillet-square-r2-area",
+    "op": "fillet.area",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "args": { "radius": 2 },
+    "expected": 96.56637061435917,
+    "tol": 1e-9
+  },
+  {
+    "id": "fillet-square-r2-arc-count",
+    "op": "fillet.arcCount",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "args": { "radius": 2 },
+    "expected": 4,
+    "tol": 0
+  },
+  {
+    "id": "fillet-triangle-r1-arc-count",
+    "op": "fillet.arcCount",
+    "input": "M0 0 L12 0 L6 9 Z",
+    "args": { "radius": 1 },
+    "expected": 3,
+    "tol": 0
+  },
+  {
+    "id": "fillet-shallow-corner-refused",
+    "op": "fillet.arcCount",
+    "input": "M0 0 L10 0 L20 0.35 L20 -5 L0 -5 Z",
+    "args": { "radius": 0.2 },
+    "expected": 4,
+    "tol": 0
+  },
+  {
+    "id": "chamfer-square-d3-area",
+    "op": "chamfer.area",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "args": { "chamfer": 3 },
+    "expected": 82,
+    "tol": 1e-9
+  },
+  {
+    "id": "unfillet-square-roundtrip-exact",
+    "op": "unfillet.deviation",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "args": { "radius": 2 },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unfillet-arrow-roundtrip",
+    "op": "unfillet.deviation",
+    "input": "M0 0 L20 6 L40 0 L20 40 Z",
+    "args": { "radius": 1.5 },
+    "expected": 0,
+    "tol": 1e-6
+  },
+  {
+    "id": "findfillets-rounded-square-accepts-four",
+    "op": "unfillet.acceptedCount",
+    "input": "M 2 0 L 8 0 A 2 2 0 0 1 10 2 L 10 8 A 2 2 0 0 1 8 10 L 2 10 A 2 2 0 0 1 0 8 L 0 2 A 2 2 0 0 1 2 0 Z",
+    "args": { "kinds": ["fillet"] },
+    "expected": 4,
+    "tol": 0
+  },
+  {
+    "id": "findfillets-plain-square-accepts-none",
+    "op": "unfillet.acceptedCount",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "args": { "radiusRange": [0, 2] },
+    "expected": 0,
+    "tol": 0
+  }
+]

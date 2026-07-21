@@ -6,7 +6,18 @@ import { cubic, quad, line, arc } from '../../src/core/segment.js';
 import { path, subpath } from '../../src/core/path.js';
 import { filletPath, chamferPath } from '../../src/core/corner-ops.js';
 import { stroke } from '../../src/core/stroke.js';
-import { circleOf, findFillets, rejectDegenerateRuns } from '../../src/core/unfillet.js';
+import {
+  circleOf,
+  findFillets,
+  rejectDegenerateRuns,
+  removeTreatments,
+  unfilletPath,
+  unchamferPath,
+  uncornerPath,
+} from '../../src/core/unfillet.js';
+import { samplePath } from '../../src/core/sample.js';
+import { nearestPointToPath } from '../../src/core/nearest.js';
+import { pathArea } from '../../src/core/area.js';
 import { meetExtended } from '../../src/core/corners.js';
 
 const SQUARE = 'M0 0 L10 0 L10 10 L0 10 Z';
@@ -278,4 +289,119 @@ test('rejectDegenerateRuns: minRadius rejects slivers outright', () => {
   const gated = findFillets(rounded, { minRadius: 0.5 });
   assert.ok(gated.every((f) => !f.ok));
   assert.ok(gated.some((f) => f.reason === 'sliver' || f.reason === 'radius-out-of-range'));
+});
+
+// --- H8: removal --------------------------------------------------------------------------
+
+// Sampled Hausdorff-ish deviation between two paths, both directions.
+function deviation(a, b) {
+  let worst = 0;
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const s of samplePath(from, { count: 200 })) {
+      worst = Math.max(worst, nearestPointToPath(s.point, to).dist);
+    }
+  }
+  return worst;
+}
+
+test('unfilletPath: undoes filletPath exactly on a polygon', () => {
+  const square = parsePath(SQUARE);
+  for (const r of [0.5, 2, 4]) {
+    const back = unfilletPath(filletPath(square, { radius: r }));
+    assert.ok(deviation(back, square) < 1e-9, `r=${r}: deviation ${deviation(back, square)}`);
+    assert.equal(back.subpaths[0].segments.length, 4);
+    assert.ok(back.subpaths[0].segments.every((s) => s.type === 'line'));
+  }
+
+  // A non-rectangular polygon, including a reflex corner.
+  const arrow = parsePath('M0 0 L20 6 L40 0 L20 40 Z');
+  const round = filletPath(arrow, { radius: 1.5 });
+  assert.ok(deviation(unfilletPath(round), arrow) < 1e-6);
+});
+
+test('unfilletPath: undoes filletPath on curved neighbours within tolerance', () => {
+  const blob = parsePath('M0 0 C6 2 10 6 12 12 C14 6 20 2 26 0 Z');
+  const rounded = filletPath(blob, { radius: 1.5 });
+  const back = unfilletPath(rounded);
+  // Curved neighbours are extended exactly, so the corner comes back where it was.
+  assert.ok(deviation(back, blob) < 1e-6, `deviation ${deviation(back, blob)}`);
+});
+
+test('filletPath ∘ unfilletPath: re-rounding reproduces the rounded shape', () => {
+  const rounded = filletPath(parsePath(SQUARE), { radius: 2 });
+  const again = filletPath(unfilletPath(rounded), { radius: 2 });
+  assert.ok(deviation(again, rounded) < 1e-9);
+});
+
+test('unfilletPath: is idempotent', () => {
+  const once = unfilletPath(filletPath(parsePath(SQUARE), { radius: 2 }));
+  const twice = unfilletPath(once);
+  assert.ok(deviation(once, twice) < 1e-9);
+  assert.equal(twice.subpaths[0].segments.length, once.subpaths[0].segments.length);
+});
+
+test('unfilletPath: leaves a linearized-then-filleted curve completely alone', () => {
+  const shape = linearizedThenFilleted(100, 32, 1.5);
+  const back = unfilletPath(shape);
+  assert.ok(deviation(back, shape) < 1e-9, 'the artifact must survive untouched');
+  assert.equal(
+    back.subpaths[0].segments.length,
+    shape.subpaths[0].segments.length,
+    'not one segment removed',
+  );
+});
+
+test('unchamferPath: undoes chamferPath when the range says which bridges are chamfers', () => {
+  const square = parsePath(SQUARE);
+  const cut = chamferPath(square, { chamfer: 1.5 });
+  const back = unchamferPath(cut, { radiusRange: [0, 3] });
+  assert.ok(deviation(back, square) < 1e-6, `deviation ${deviation(back, square)}`);
+  assert.equal(back.subpaths[0].segments.length, 4);
+
+  // Without a range the operation is ambiguous, and refuses to make something up:
+  // neighbouring bridges cannot both be removed, so it stops rather than inventing.
+  const blind = unchamferPath(cut);
+  assert.ok(blind.subpaths[0].segments.length >= 4);
+});
+
+test('uncornerPath: removes both kinds in one pass', () => {
+  // Round two corners and chamfer the other two.
+  const square = parsePath(SQUARE);
+  const mixed = chamferPath(filletPath(square, { radius: 2, select: (c) => c.point.x === 0 }), {
+    chamfer: 1.5,
+    select: (c) => c.point.x === 10,
+  });
+  const back = uncornerPath(mixed, { radiusRange: [0, 3] });
+  assert.ok(deviation(back, square) < 1e-6, `deviation ${deviation(back, square)}`);
+});
+
+test('removeTreatments: reports what it did and why it declined', () => {
+  const rounded = filletPath(parsePath(SQUARE), { radius: 2 });
+  const res = removeTreatments(rounded, { kinds: ['fillet'] });
+  assert.equal(res.removed.length, 4);
+  for (const r of res.removed) {
+    assert.ok(r.corner, 'each removal reports the corner it restored');
+    assert.ok(Math.abs(r.corner.x - Math.round(r.corner.x / 10) * 10) < 1e-9);
+  }
+  // The full analysis is available, refusals included.
+  assert.ok(res.candidates.length >= 8);
+  assert.ok(res.candidates.some((c) => !c.ok));
+});
+
+test('unfilletPath: a stroke outline\'s round joins become mitered corners', () => {
+  // Documented behaviour: a round join is a fillet of radius w/2, so un-filleting an
+  // outline converts it to a mitered one. The area grows by the miter wedges.
+  const outline = stroke(parsePath('M0 0 L30 0 L30 30'), { width: 6, cap: 'butt', join: 'round' });
+  const mitered = unfilletPath(outline, { radiusRange: [2.5, 3.5] });
+  assert.ok(Math.abs(pathArea(mitered)) > Math.abs(pathArea(outline)), 'a miter covers more');
+  assert.ok(!mitered.subpaths[0].segments.some((s) => s.type === 'arc'), 'the join arc is gone');
+});
+
+test('unfilletPath: degenerate inputs are returned unchanged', () => {
+  assert.deepEqual(unfilletPath(path([])).subpaths, []);
+  const single = parsePath('M0 0 L10 0');
+  assert.equal(unfilletPath(single).subpaths[0].segments.length, 1);
 });

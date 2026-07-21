@@ -111,6 +111,38 @@ Constructors (arcs are kept as true arcs, never flattened):
   `'budget-shared'`, `'verify-self-intersection'`, `'no-solution'`, `'bad-radius'`,
   `'bad-spec'`, `'not-adjacent'`, `'degenerate-neighbour'`.
 
+### Un-fillet & un-chamfer
+
+Detection is a ladder — shape → tangentialness → evenness → range gates → run rejection —
+and every candidate comes back with the gate that stopped it, so `findFillets` doubles as
+the diagnostic view.
+
+- `circleOf(seg, tolerance?) → {center, radius, deviation, exact} | null` — is this a
+  circular arc, exactly (a true arc with equal radii) or within tolerance (a quad/cubic
+  fitted and *validated* against its samples)?
+- `findFillets(path, opts?) → [candidate]` — every interior boundary segment that could be
+  a fillet or chamfer. Options: `radiusRange`, `tangentTolerance`, `minCornerAngle`,
+  `evennessTolerance`, `fitTolerance`, `kinds`, plus the run-rejection knobs below
+  (`runRejection: false` returns raw local verdicts). Refusal reasons: `'tangent-break'`,
+  `'uneven'`, `'tangency-off-joint'`, `'radius-out-of-range'`, `'corner-too-shallow'`,
+  `'not-a-bridge'`, `'no-corner'`, `'not-a-treatment'`, `'linearization-run'`, `'sliver'`.
+- `rejectDegenerateRuns(path, candidates, opts?) → [candidate]` — the run analysis:
+  rejects a run of ≥ `runLength` (3) adjacent candidates whose radii vary by less than
+  `radiusRatio` (3), whose sweeps are under `sliverAngle` (15°), and whose joints fit one
+  line or circle within `runFitTolerance` (2% of the run's extent). `maxGapSegments` (1)
+  controls grouping; `minRadius` rejects slivers outright.
+- `unfilletPath(path, opts?)` / `unchamferPath(path, opts?)` / `uncornerPath(path, opts?)`
+  `→ Path`, and `removeTreatments(path, opts?) → {path, removed, candidates}` for the
+  full report. Neighbours are extended with `meetExtended` and the treatment dropped.
+- `meetExtended(a, b, opts?) → {point, ta, tb} | null` — extend `a` forward and `b`
+  backward until they cross, in the originals' parameter space (`ta > 1`, `tb < 0`).
+  Only a crossing *in front of* both counts. `opts.extendFactor` (default 4).
+
+**Two documented properties.** A round stroke join *is* a fillet of radius `w/2`, so
+un-filleting a stroke outline converts it to a mitered one. And a chamfer has no purely
+local signature — every edge of a chamfered square is an even bridge between two corners,
+including the original edges — so `radiusRange` is what says which bridges are chamfers.
+
 ## Paths
 
 - `subpath(segments, {closed?}) → {segments, closed}`

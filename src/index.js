@@ -82,6 +82,19 @@ export {
   planFillets,
   planChamfers,
 } from './core/corner-ops.js';
+export { meetExtended } from './core/corners.js';
+export {
+  circleOf,
+  findFillets,
+  rejectDegenerateRuns,
+  removeTreatments,
+  unfilletPath,
+  unchamferPath,
+  uncornerPath,
+  DEFAULT_TANGENT_TOLERANCE,
+  DEFAULT_MIN_CORNER,
+  DEFAULT_SLIVER_ANGLE,
+} from './core/unfillet.js';
 export { nearestPointToPath } from './core/nearest.js';
 
 // --- nearest path → path (F7) ---

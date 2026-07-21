@@ -36,6 +36,8 @@ import {
   QUAD,
   CUBIC,
 } from './segment.js';
+import { subsegment } from './segment.js';
+import { subpath, path } from './path.js';
 import { arcCenter } from './arc.js';
 import { boundarySegments } from './cut.js';
 import { meetExtended } from './corners.js';
@@ -455,4 +457,105 @@ export function rejectDegenerateRuns(pth, candidates, opts = {}) {
     }
     return c;
   });
+}
+
+// --- H8: removal ---------------------------------------------------------------------------
+
+/**
+ * Remove detected corner treatments, restoring the corners they replaced.
+ *
+ * Each accepted candidate's two neighbours are extended past their endpoints until they
+ * meet (`meetExtended`, exact for every segment type), and the treatment is dropped. A
+ * recovered corner must lie *outside* the arc it replaces — beyond its centre's reach —
+ * which is the geometric statement of "this arc was cut from that corner"; anything else
+ * is refused rather than reconstructed.
+ *
+ * @param {object} pth  Path
+ * @param {object} [opts]  everything `findFillets` takes, plus `kinds` to choose which
+ *   treatments to remove
+ * @returns {{path:object, removed:object[], candidates:object[]}}
+ *   `removed` are the candidates actually applied; `candidates` is the full analysis,
+ *   including refusals with their reasons.
+ */
+export function removeTreatments(pth, opts = {}) {
+  const candidates = findFillets(pth, opts);
+  const applied = [];
+  const subpaths = [];
+
+  for (let si = 0; si < pth.subpaths.length; si++) {
+    const sp = pth.subpaths[si];
+    if (sp.segments.length === 0) {
+      subpaths.push(sp);
+      continue;
+    }
+    const segs = boundarySegments(sp);
+    const mine = candidates.filter((c) => c.ok && c.subpathIndex === si);
+    const removed = new Set();
+    const range = segs.map(() => ({ t0: 0, t1: 1 }));
+
+    for (const c of mine) {
+      // Two treatments cannot share a neighbour: removing both would leave nothing to
+      // extend. The first one wins; the second keeps a named refusal.
+      if (removed.has(c.prevIndex) || removed.has(c.nextIndex) || removed.has(c.segIndex)) {
+        c.ok = false;
+        c.reason = 'adjacent-removal';
+        continue;
+      }
+      const meet = meetExtended(segs[c.prevIndex], segs[c.nextIndex], opts);
+      if (meet === null) {
+        c.ok = false;
+        c.reason = 'no-corner';
+        continue;
+      }
+      // The corner has to sit outside the arc it replaced. A "corner" inside the fillet's
+      // own circle is not the corner that fillet came from.
+      if (c.center !== undefined && dist(meet.point, c.center) <= c.radius) {
+        c.ok = false;
+        c.reason = 'corner-inside-arc';
+        continue;
+      }
+      removed.add(c.segIndex);
+      range[c.prevIndex].t1 = meet.ta;
+      range[c.nextIndex].t0 = meet.tb;
+      applied.push({ ...c, corner: meet.point });
+    }
+
+    const out = [];
+    for (let i = 0; i < segs.length; i++) {
+      if (removed.has(i)) continue;
+      const { t0, t1 } = range[i];
+      if (t1 - t0 <= 1e-12) continue;
+      out.push(t0 === 0 && t1 === 1 ? segs[i] : subsegment(segs[i], t0, t1));
+    }
+    subpaths.push(subpath(out, { closed: sp.closed }));
+  }
+
+  return { path: path(subpaths, { fillRule: pth.fillRule }), removed: applied, candidates };
+}
+
+/**
+ * Remove fillets — round every detected fillet back into the corner it replaced.
+ * @param {object} pth
+ * @param {object} [opts]  see `findFillets`
+ * @returns {object} Path
+ */
+export function unfilletPath(pth, opts = {}) {
+  return removeTreatments(pth, { ...opts, kinds: ['fillet'] }).path;
+}
+
+/**
+ * Remove chamfers. Note that a chamfer has no purely local signature (every edge of a
+ * chamfered square is an even bridge between two corners), so a `radiusRange` is usually
+ * required to say which bridges are the chamfers.
+ * @param {object} pth
+ * @param {object} [opts]  see `findFillets`
+ * @returns {object} Path
+ */
+export function unchamferPath(pth, opts = {}) {
+  return removeTreatments(pth, { ...opts, kinds: ['chamfer'] }).path;
+}
+
+/** Remove both kinds in one pass. */
+export function uncornerPath(pth, opts = {}) {
+  return removeTreatments(pth, { ...opts, kinds: opts.kinds ?? ['fillet', 'chamfer'] }).path;
 }

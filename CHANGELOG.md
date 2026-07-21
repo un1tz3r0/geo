@@ -5,6 +5,34 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-21
 
 ### Added
+- **Phase 11 — F10 corner treatments** (`src/core/{fillet,corner-ops,corners,unfillet,
+  linearize}.js`), items H1–H8:
+  - **Kernel groundwork:** `subsegment(seg, t0, t1)` over arbitrary parameter ranges,
+    including outside `[0,1]` where it extrapolates exactly (Bézier blossom / arc angle
+    sweep); the advisory `meta` provenance convention (`withMeta`/`metaOf`, propagated by
+    `splitAt`/`subsegment`/`reverseSegment`/`cutPath`, stripped by the boolean engine);
+    `linearizePath`; `offsetSegment`'s fitted chains marked `'offset-fit'`.
+  - **`pathCorners`** — every junction with its turn, interior angle, convexity (measured
+    against the subpath's own orientation) and smooth/cusp flags.
+  - **`filletCorner`** — inward-offset seed plus a Newton polish on the exact tangency
+    system (Jacobian `(1 − d·κ)·P′` from the signed `curvatureAt`), so tangency is
+    machine-precise rather than fit-limited. No separate line/line closed form was needed:
+    those offsets and their intersections are already exact. Guards with named refusals —
+    `angle-too-shallow`/`angle-too-sharp`, `radius-exceeds-feature`,
+    `radius-exceeds-curvature`, `no-solution`.
+  - **`chamferCorner`** by equal setback, independent setbacks, or the chord of the
+    equivalent fillet; **`filletPath`/`chamferPath`** with corner selection, the shared
+    trim budget (`overlap: 'clamp' | 'skip' | 'error'`) and a `pathSelfIntersects`
+    verification pass; **`planFillets`/`planChamfers`** expose every decision.
+  - **`findFillets`** — the detection ladder (shape → tangentialness → evenness → range
+    gates), with `circleOf` accepting true arcs exactly and validating fitted circles for
+    quads/cubics; **`rejectDegenerateRuns`** rejects linearize-then-fillet artifacts;
+    **`unfilletPath`/`unchamferPath`/`uncornerPath`/`removeTreatments`** extend the
+    neighbours with `meetExtended` and restore the corner, refusing when the recovered
+    corner sits inside the arc it would replace.
+  - Round-trips are exact: `unfillet(fillet(polygon, r))` reproduces the polygon.
+  - 62 unit tests across four new files, 9 corpus cases in `tests/corpus/corners.json`,
+    REFERENCE + DESIGN sections. 484 tests passing.
 - **Phase 10 — F8 fill-between + exact area** (`src/core/area.js`, `src/core/between.js`):
   - `pathArea` / `subpathArea` / `segmentArea` — exact signed area by Green's theorem,
     closed form per segment type (arcs via the center parameterization: sector about the

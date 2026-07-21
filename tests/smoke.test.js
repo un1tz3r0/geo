@@ -249,3 +249,22 @@ test('public API exposes the corner treatments (Phase 11, H3–H5)', () => {
   const cut = chamferPath(square, { chamfer: 3 });
   assert.ok(Math.abs(Math.abs(pathArea(cut)) - (100 - 4 * 4.5)) < 1e-9);
 });
+
+test('public API exposes un-fillet / un-chamfer (Phase 11, H6–H8)', () => {
+  for (const name of [
+    'findFillets',
+    'circleOf',
+    'rejectDegenerateRuns',
+    'removeTreatments',
+    'unfilletPath',
+    'unchamferPath',
+    'uncornerPath',
+    'meetExtended',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, filletPath, unfilletPath, serializePath } = api;
+  const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const back = unfilletPath(filletPath(square, { radius: 2 }));
+  assert.equal(serializePath(back), 'M 0 0 L 10 0 L 10 10 L 0 10 L 0 0 Z');
+});
