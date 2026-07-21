@@ -380,9 +380,105 @@ Items lettered J1–J8.
       ribbons whose distance varies inside `widthRange`. Exit to its own phase after 3
       stuck attempts (same rule as Phase 7 item D)
 
+## Phase 13 — F12 shape & glyph generators (planned 2026-07-21)
+New module tree `src/shapes/`. Constructions only — pure functions returning Paths, no
+new kernel concepts. Items **K1–K8**.
+- [ ] K1: `shapes/primitives.js` — `regularPolygon(n, {radius|sideLength, rotation,
+      center, inscribed})`, `star(points, {inner, outer, rotation})`, `spiral({turns,
+      r0, r1, kind:'archimedean'|'logarithmic', direction})` emitted as arc/cubic chains
+      to a deviation tolerance (never fixed step counts), `roundedPolygon` (= polygon +
+      `filletPath`, reusing F10 rather than re-deriving), `cross`/`plus({arms, thickness,
+      length, rounding})`, `arrow({length, headLength, headWidth, tail})`, `chevron`,
+      `tick`, `brace({span, depth, kind:'curly'|'square'})`, `dimensionLine({from, to,
+      extension, arrows, gap})` + tests (vertex positions exact, area/containment
+      observables, spiral deviation bound)
+- [ ] K2: `shapes/font/axes.js` — the **variable-font axis model** (per user, 2026-07-21).
+      One `Axes` value resolved once and passed to every glyph builder; every axis has a
+      documented range, default and clamp:
+      *Metrics:* `emHeight`, `exHeight`, `capHeight`, `ascender`, `descender`, `width`
+      (all ratios against a unit advance, so "relative to width" is the native form),
+      `slant` (default 90° = upright), `advance:'proportional'|'monospace'`, `tracking`.
+      *Shared feature axes* (each applies to every glyph that has the feature):
+      `topProportion`/`bottomProportion` (waist placement — B E R S X 3 8),
+      `innerProportion` (counter size vs outer), `roundingClosed` (o O D P b d p q),
+      `roundingOpen` (C c e G S J U), `cornerSharpness` (closed-loop corners: P top-left,
+      D both left corners, B, E), `terminalCut` (angle of open terminals),
+      `serif` (0 = sans → 1 = full slab) + `serifSize`, `strokeContrast` (for later
+      stroking), `overshoot` (round glyphs vs flat ones).
+      *Misc axes:* `misc1..misc3` — character-specific variation wired per glyph and
+      documented per glyph, the escape hatch for shapes no shared axis covers.
+      + tests (defaults resolve, out-of-range clamps, axis vector is pure data)
+- [ ] K3: `shapes/font/strokes.js` — the parametric construction toolkit every glyph is
+      written in, so an axis change propagates by construction rather than by editing 60
+      glyphs: `stem`, `bowl({open, side, rounding, cornerSharpness})`, `arm`, `crossbar`,
+      `shoulder`, `diagonal`, `terminal`, `tail`, `dot`, `junction`. Each returns
+      centerline geometry in the em frame and honours the axes it is sensitive to
+      + tests (a bowl's rounding axis moves the curve monotonically; slant shears
+      everything consistently; monospace vs proportional advances)
+- [ ] K4: uppercase `A`–`Z` in terms of K3 + per-glyph axis-sensitivity table + tests
+      (every glyph is a valid Path, stays inside its em box + overshoot, advance > 0,
+      and re-renders under extreme axis values without self-intersecting)
+- [ ] K5: lowercase `a`–`z` (incl. descenders, the `e` closed-top/open-bottom case, and
+      `a`/`g` single- vs double-storey as a misc axis) + same test battery
+- [ ] K6: digits `0`–`9`, punctuation, and symbols (arrows, braces, math signs,
+      measurement/dimension marks) + tests
+- [ ] K7: `shapes/font/text.js` — `glyph(ch, axes?)`, `glyphs(text, {axes, size,
+      tracking, monospace})` → one Path with per-glyph advances and baseline placement;
+      `textMetrics(text, opts)` → {advance, bbox, baseline}. Line breaking and shaping
+      stay out of scope (brief §1 non-goal) — this is placement, not typography
+      + tests (advance sums, monospace grid alignment, empty/unknown glyph handling)
+- [ ] K8: index exports + layering smoke test (shapes imports core only); corpus
+      `shapes.json` (vertex/area observables + a few glyph bbox/advance numbers);
+      demo `examples/shapes.html` (axis sliders driving a live specimen); README /
+      REFERENCE / DESIGN / CHANGELOG
+
+## Phase 14 — F13 bounding volumes & shape search (planned 2026-07-21)
+New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
+- [ ] L1: `supportPoint(seg, direction)` — exact extreme point of a segment along a
+      direction, closed form per type (Bézier: roots of `d/dt (C·u)`; arc: the extreme
+      angle, clamped to the sweep) — then `convexHull(path, opts)`: hull of the exact
+      per-segment extremes over a direction sweep, refined to a deviation tolerance so
+      curved boundaries are bounded, not just their control points + tests (hull of a
+      circle ≈ the circle, hull contains every sampled boundary point)
+- [ ] L2: exact fitters on the hull — `boundingCircle` (Welzl, expected linear),
+      `boundingRect(path, {by:'area'|'perimeter'})` (rotating calipers; the optimum is
+      flush with a hull edge), `boundingSquare`, plus the existing axis-aligned
+      `pathBoundingBox` + tests against brute-force angle sweeps
+- [ ] L3: `boundingEllipse(path, {tolerance})` — Khachiyan minimum-volume enclosing
+      ellipse, iterative with a documented convergence criterion + tests (circle → circle,
+      known ellipse recovered, contains all points)
+- [ ] L4: `boundingRoundRect(path, {radius|maxRadius})` and `boundingTrapezoid(path,
+      {orientation})` — caliper-angle sweep with a per-angle closed-form inner solve,
+      refined by golden-section on the angle + tests
+- [ ] L5: `fitWithin(shape, container, {rotate, scale, translate, tolerance})` — largest
+      placement of `shape` inside arbitrary `container`. Containment tested by
+      `containsPoint` + boundary clearance (F7 `nearestPathToPath`), maximized over the
+      allowed transform axes by coarse sweep → local refine; honours locks
+      (`rotate:false`, fixed `scale`) + tests (square in circle = the inscribed square,
+      rotation actually helps for a long bar in a diagonal slot, infeasible → null)
+- [ ] L6: `searchShape(target, template, opts)` — find instances of `template` in
+      `target` under **similarity + optional mirror** (per user). Pipeline: descriptor
+      seeding from corner/curvature features on both paths (F10 `pathCorners` + kernel
+      `curvatureAt`), candidate transforms from feature *pairs* (two correspondences fix
+      translation, rotation and scale), verify by sampled two-way deviation and/or
+      boolean overlap fraction, then non-maximum suppression on near-duplicate
+      transforms. Options: `scaleRange`, `mirror`, `angleTolerance`, `lengthTolerance`,
+      `minOverlap`, `maxDeviation`, `maxResults`, `maxWork`, `onProgress(p) → boolean`.
+      Returns `{matches:[{transform:{tx,ty,angle,scale,mirror}, score, overlap,
+      deviation}], truncated: 'maxWork'|'maxResults'|'cancelled'|null, work}` —
+      **pure and synchronous** so it ports cleanly; the caller drives any concurrency
+      + tests (exact motif found under known transforms, mirrored instance found only
+      with `mirror:true`, tolerances exclude near-misses, budget truncates deterministically
+      and reports which limit stopped it, cancellation returns partial results)
+- [ ] L7: `applyTransform(path, transform)` + transform composition helpers (needed by
+      L5/L6 and generally missing from the kernel); index exports + layering smoke test;
+      corpus `fit.json`; demo `examples/fit.html`; REFERENCE / DESIGN / CHANGELOG
+
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
 Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
 Phases 9 (F7) and 10 (F8) complete — 396 tests passing.
-Next: F10 corner treatments (Phase 11) → F11 centerline recovery (Phase 12). Both were
-added 2026-07-21 and are absent from the original brief._
+Phase 11 (F10 corner treatments) complete except H9 (demo) — 484 tests passing.
+Next: H9 → F11 centerline recovery (Phase 12) → F12 shape/glyph generators (Phase 13) →
+F13 bounding volumes & shape search (Phase 14). Phases 11–14 were all added 2026-07-21
+and are absent from the original brief._

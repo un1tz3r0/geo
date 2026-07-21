@@ -526,6 +526,64 @@ outline no longer has two matched sides there. That is reported as
 `unrecoverable-overlap` and routed to the residual — not reconstructed by
 medial-axis guesswork.
 
+## Shape & glyph generators (Phase 13, F12) — planned
+
+New tree `src/shapes/`, pure constructions returning Paths. Polygons, stars, spirals,
+crosses, arrows, braces and dimension marks are unremarkable; the glyphs are not.
+
+**A variable stroke font, not a font.** Scope per user (2026-07-21): upper and lower case,
+digits, punctuation and symbols, as *centerline* paths meant to be stroked (and, since
+F11, un-strokable back to their centerlines). Shaping, line breaking and hinting stay
+non-goals per brief §1 — this is placement, not typography.
+
+What makes it worth building rather than embedding a static alphabet is that the glyphs
+are **parametric constructions over a shared axis vector**, not fixed outlines. The axes
+fall into three groups:
+
+- *Metrics* — em/ex/cap height, ascender, descender, width (ratios against a unit
+  advance, so "height relative to width" is the native form), slant (90° = upright),
+  proportional vs monospace advance, tracking.
+- *Shared feature axes* — each applies to every glyph that has the feature, which is the
+  whole point: `topProportion`/`bottomProportion` (where the waist sits: B E R S X 3 8),
+  `innerProportion` (counter vs outer), `roundingClosed` (o O D b d p q),
+  `roundingOpen` (C c e G J U S), `cornerSharpness` (P's top-left, D's left corners),
+  `terminalCut`, `serif` + `serifSize`, `overshoot`.
+- *Misc axes* — `misc1..misc3`, wired per glyph and documented per glyph, for the
+  character-specific variation no shared axis covers (single- vs double-storey `a`/`g`).
+
+The design consequence: glyphs are written in a small vocabulary of parametric strokes
+(`stem`, `bowl`, `arm`, `crossbar`, `shoulder`, `diagonal`, `terminal`, `tail`, `dot`),
+so moving an axis propagates by construction instead of by hand-editing sixty glyphs.
+
+## Bounding volumes & shape search (Phase 14, F13) — planned
+
+New `src/core/fit.js` + `src/core/hull.js`.
+
+**Exact where a known algorithm exists** (per user): convex hull, minimum enclosing circle
+(Welzl), minimum-area and minimum-perimeter rotated rectangle (rotating calipers — the
+optimum is always flush with a hull edge), minimum enclosing square. Iterative to a
+documented tolerance where no exact method exists: minimum enclosing ellipse (Khachiyan),
+round-rect, trapezoid, and arbitrary shape-in-shape fitting.
+
+The primitive that keeps this honest on curved input is `supportPoint(seg, direction)` —
+the exact extreme point of a segment along a direction, in closed form per type. Hulling
+control points would bound the wrong shape; hulling exact extremes over a refined
+direction sweep bounds the real one.
+
+**Shape search** finds instances of a template inside a target under **similarity plus
+optional mirror** — translation, rotation, uniform scale. That choice keeps the angle and
+length tolerances meaningful (affine would not preserve angles, so an "angle tolerance"
+would mean nothing). Candidate transforms come from *pairs* of feature correspondences
+(two matched features fix translation, rotation and scale exactly), are verified by
+sampled two-way deviation and boolean overlap fraction, and are then non-maximum
+suppressed.
+
+Long searches are bounded by `{maxResults, maxWork, onProgress(p) → boolean}` and report
+`truncated` saying which limit stopped them, returning partial results. The function stays
+**pure and synchronous**: no promises, no generators, nothing that fails to port to the
+other target languages. Concurrency is the caller's business, and the progress callback is
+the hook for it.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path
