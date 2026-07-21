@@ -172,3 +172,35 @@ export function splitAt(seg, t) {
     arc(mid, seg.p1, c.rx, c.ry, seg.xAxisRotation, rightLarge, seg.sweep),
   ];
 }
+
+/**
+ * The arc over an arbitrary parameter range, including parameters outside [0, 1] —
+ * the same sweep extended (or reversed). The center form makes this a pure angle
+ * remap: θ(t) = θ₁ + t·Δθ.
+ *
+ * A sweep of 2π or more cannot be expressed in SVG's endpoint parameterization (the
+ * endpoints would coincide, leaving the arc ambiguous), so that throws rather than
+ * silently returning a wrong arc.
+ */
+export function subsegment(seg, t0, t1) {
+  const c = arcCenter(seg);
+  const theta0 = c.theta1 + t0 * c.dtheta;
+  const dtheta = (t1 - t0) * c.dtheta;
+  const TAU = 2 * Math.PI;
+  if (Math.abs(dtheta) >= TAU - 1e-12) {
+    throw new RangeError(
+      `arc.subsegment: sweep ${dtheta} rad cannot be represented as a single SVG arc (|sweep| must be < 2π)`,
+    );
+  }
+  const p0 = pointAtAngle(c, theta0);
+  const p1 = pointAtAngle(c, theta0 + dtheta);
+  return arc(
+    p0,
+    p1,
+    c.rx,
+    c.ry,
+    c.phi,
+    Math.abs(dtheta) > Math.PI,
+    dtheta > 0,
+  );
+}

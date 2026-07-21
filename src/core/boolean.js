@@ -37,6 +37,7 @@ import {
   reverseSegment,
   boundingBox,
   nearestPoint,
+  withMeta,
 } from './segment.js';
 import { subpath, path, pathBoundingBox, reverseSubpath, NONZERO } from './path.js';
 import { containsPoint, windingAt } from './winding.js';
@@ -138,6 +139,18 @@ function action(side, kind, op) {
   return 'reverse'; // xor
 }
 
+// Drop advisory provenance from every segment of a list of subpaths.
+function stripMeta(subpaths) {
+  return subpaths.map((sp) =>
+    sp.segments.some((seg) => seg.meta !== undefined)
+      ? subpath(
+          sp.segments.map((seg) => withMeta(seg, undefined)),
+          { closed: sp.closed },
+        )
+      : sp,
+  );
+}
+
 function isDegenerate(seg) {
   const bb = boundingBox(seg);
   return Math.hypot(bb.maxX - bb.minX, bb.maxY - bb.minY) <= EPS_LINK;
@@ -150,6 +163,10 @@ function isDegenerate(seg) {
 // loops from threading through a crossing into another face. (Under the declared
 // nonzero rule any pairing would enclose the same region — leftmost-turn just makes
 // the loops minimal and deterministic.)
+// The boolean engine strips advisory `meta`: a rechained boundary interleaves pieces from
+// both operands, reversed as the op requires, so no piece has a single meaningful origin.
+// (Splitting alone — `cutPath` — does propagate it: a piece of a fillet arc is still on
+// the same circle.)
 function rechain(pieces) {
   const out = [];
   const used = new Array(pieces.length).fill(false);
@@ -225,7 +242,7 @@ export function booleanPath(a, b, op) {
   };
   collect(cutPath(A, B), B, 'A');
   collect(cutPath(B, A), A, 'B');
-  return path(rechain(pieces), { fillRule: NONZERO });
+  return path(stripMeta(rechain(pieces)), { fillRule: NONZERO });
 }
 
 // Side-sample offset for a piece: far enough to step over a coincident partner
@@ -280,7 +297,7 @@ function simplifyClosed(closed) {
     if (left === right) continue; // seam / double cover / exterior remnant
     kept.push(left ? pieces[i] : reverseSegment(pieces[i]));
   }
-  return path(rechain(kept), { fillRule: NONZERO });
+  return path(stripMeta(rechain(kept)), { fillRule: NONZERO });
 }
 
 /** A ∪ B. */

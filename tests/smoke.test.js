@@ -210,3 +210,16 @@ test('public API exposes the area / fill-between surface (Phase 10, F8)', () => 
   assert.ok(Math.abs(pathArea(parsePath('M0 0 L2 0 L2 3 L0 3 Z')) - 6) < 1e-12);
   assert.ok(Math.abs(areaBetween(parsePath('M0 0 L10 0'), parsePath('M0 4 L10 4')) - 40) < 1e-12);
 });
+
+test('public API exposes the F10 kernel groundwork (Phase 11, H1)', () => {
+  for (const name of ['subsegment', 'withMeta', 'metaOf', 'linearizePath']) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { vec2, cubic, subsegment, pointAt, linearizePath, parsePath, metaOf } = api;
+  const c = cubic(vec2(0, 0), vec2(1, 3), vec2(4, 3), vec2(5, 0));
+  const extended = subsegment(c, 0, 1.5);
+  const want = pointAt(c, 1.5);
+  assert.ok(Math.hypot(extended.p3.x - want.x, extended.p3.y - want.y) < 1e-9);
+  const flat = linearizePath(parsePath('M0 0 C2 4 6 4 8 0'), 0.1);
+  assert.equal(metaOf(flat.subpaths[0].segments[0]).origin, 'flatten');
+});

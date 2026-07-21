@@ -236,7 +236,7 @@ Plan: `~/.claude/plans/okay-claude-i-d-like-floofy-meadow.md` · scope per user 
 Missing from the original brief; runs after F7/F8. Forward ops must be *exactly* tangent
 (Newton-polished, not merely offset-approximation-accurate); reverse ops must refuse
 degenerate geometry rather than guess at it.
-- [ ] H1: kernel — `subsegment(seg, t0, t1)` over an *arbitrary* param range, including
+- [x] H1: kernel — `subsegment(seg, t0, t1)` over an *arbitrary* param range, including
       t<0 / t>1 (Bézier blossom/unsplit, arc theta-range extension, line extrapolation);
       `meta` convention (optional field, propagated by splitAt/subsegment/reverseSegment,
       dropped by SVG I/O and booleans); `linearizePath(pth, tol)` marking its output

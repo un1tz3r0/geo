@@ -167,15 +167,120 @@ export function curvatureAt(seg, t) {
 export function reverseSegment(seg) {
   switch (seg.type) {
     case LINE:
-      return line(seg.p1, seg.p0);
+      return inherit(line(seg.p1, seg.p0), seg);
     case QUAD:
-      return quad(seg.p2, seg.p1, seg.p0);
+      return inherit(quad(seg.p2, seg.p1, seg.p0), seg);
     case CUBIC:
-      return cubic(seg.p3, seg.p2, seg.p1, seg.p0);
+      return inherit(cubic(seg.p3, seg.p2, seg.p1, seg.p0), seg);
     case ARC:
-      return arc(seg.p1, seg.p0, seg.rx, seg.ry, seg.xAxisRotation, seg.largeArc, !seg.sweep);
+      return inherit(
+        arc(seg.p1, seg.p0, seg.rx, seg.ry, seg.xAxisRotation, seg.largeArc, !seg.sweep),
+        seg,
+      );
     default:
       throw new TypeError(`reverseSegment: unknown segment type ${seg && seg.type}`);
+  }
+}
+
+// --- optional `meta` provenance (advisory; see DESIGN "Value types") ------------------
+//
+// A segment may carry an optional `meta` object recording where it came from. It is
+// structurally a no-op: no geometric operation reads it to decide geometry, and every
+// operation behaves identically when it is absent (which it always is on anything parsed
+// from SVG). Operations that *re-express the same geometry* — splitAt, subsegment,
+// reverseSegment — carry it through; operations that synthesize new geometry set their
+// own, and the boolean engine strips it (a rechained piece has no single origin).
+
+/**
+ * A copy of `seg` carrying `meta`. Pass `undefined` to strip it.
+ * @param {object} seg
+ * @param {object | undefined} meta
+ * @returns {object} a new segment
+ */
+export function withMeta(seg, meta) {
+  const out = { ...seg };
+  if (meta === undefined) delete out.meta;
+  else out.meta = meta;
+  return out;
+}
+
+/** The segment's advisory provenance, or undefined. */
+export function metaOf(seg) {
+  return seg.meta;
+}
+
+// Carry a source segment's meta onto derived geometry, if it has any.
+function inherit(derived, src) {
+  return src.meta === undefined ? derived : withMeta(derived, src.meta);
+}
+
+// --- arbitrary-range extraction --------------------------------------------------------
+
+// The blossom (polar form) of a Bézier: de Casteljau run with a different parameter at
+// each level. Symmetric in its arguments, and defined for parameters outside [0,1],
+// which is exactly what makes it an *extrapolation* tool as well as a subdivision one.
+function blossom(points, params) {
+  let pts = points;
+  for (const t of params) {
+    const next = [];
+    for (let i = 0; i + 1 < pts.length; i++) next.push(lerpPoint(pts[i], pts[i + 1], t));
+    pts = next;
+  }
+  return pts[0];
+}
+
+function lerpPoint(a, b, t) {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/**
+ * The piece of a segment between two parameters — **including parameters outside
+ * [0, 1]**, where the result is the segment's own extrapolation rather than a portion
+ * of it.
+ *
+ * This is the extend operation corner treatments need: un-filleting a corner means
+ * running both neighbours past their endpoints until they meet again. Extrapolation is
+ * exact, not approximate — a Bézier's blossom is defined for any parameters, and an arc
+ * simply sweeps a longer angle.
+ *
+ * `subsegment(seg, 0, 1)` returns the segment unchanged; `t0 > t1` returns the piece
+ * reversed. An arc cannot be extended to a sweep of 2π or more (SVG's endpoint
+ * parameterization cannot express it — the endpoints would coincide), which throws.
+ *
+ * @param {object} seg
+ * @param {number} t0
+ * @param {number} t1
+ * @returns {object} a segment of the same type
+ */
+export function subsegment(seg, t0, t1) {
+  assertFiniteNumber(t0, 'subsegment.t0');
+  assertFiniteNumber(t1, 'subsegment.t1');
+  switch (seg.type) {
+    case LINE:
+      return inherit(line(lerpPoint(seg.p0, seg.p1, t0), lerpPoint(seg.p0, seg.p1, t1)), seg);
+    case QUAD: {
+      const P = [seg.p0, seg.p1, seg.p2];
+      return inherit(
+        quad(blossom(P, [t0, t0]), blossom(P, [t0, t1]), blossom(P, [t1, t1])),
+        seg,
+      );
+    }
+    case CUBIC: {
+      const P = [seg.p0, seg.p1, seg.p2, seg.p3];
+      return inherit(
+        cubic(
+          blossom(P, [t0, t0, t0]),
+          blossom(P, [t0, t0, t1]),
+          blossom(P, [t0, t1, t1]),
+          blossom(P, [t1, t1, t1]),
+        ),
+        seg,
+      );
+    }
+    case ARC:
+      return inherit(Arc.subsegment(seg, t0, t1), seg);
+    default:
+      throw new TypeError(`subsegment: unknown segment type ${seg && seg.type}`);
   }
 }
 
@@ -194,9 +299,13 @@ export function boundingBox(seg) {
   return moduleFor(seg.type).boundingBox(seg);
 }
 
-/** Split the segment at t into two segments of the same type. */
+/**
+ * Split the segment at t into two segments of the same type. Advisory `meta` is carried
+ * onto both halves — the pieces of a fillet arc are still fillet arcs.
+ */
 export function splitAt(seg, t) {
-  return moduleFor(seg.type).splitAt(seg, t);
+  const [l, r] = moduleFor(seg.type).splitAt(seg, t);
+  return [inherit(l, seg), inherit(r, seg)];
 }
 
 // Perpendicular distance from p to the infinite line through a,b (for flatness testing).

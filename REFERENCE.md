@@ -54,6 +54,22 @@ Constructors (arcs are kept as true arcs, never flattened):
 - `reverseSegment(seg) → seg` — same geometry traversed backwards (`t ↦ 1−t`);
   arcs swap endpoints and flip `sweep`.
 
+### Arbitrary-range extraction & provenance (F10 groundwork)
+
+- `subsegment(seg, t0, t1) → segment` — the piece between two parameters, **including
+  parameters outside `[0,1]`**, where the result is the segment's exact extrapolation
+  (Bézier blossom; an arc simply sweeps a longer angle). `t0 > t1` reverses. Extending an
+  arc to a sweep of 2π or more throws `RangeError` — SVG's endpoint parameterization
+  cannot express it.
+- `withMeta(seg, meta) → segment` / `metaOf(seg) → meta | undefined` — the optional,
+  **advisory** provenance tag (`{origin: 'flatten' | 'offset-fit' | 'fillet' |
+  'chamfer', …}`). No geometric operation reads it to decide geometry. `splitAt`,
+  `subsegment` and `reverseSegment` carry it through; `cutPath` keeps it (splitting is
+  the same geometry); the boolean engine strips it; SVG I/O has nowhere to put it.
+- `linearizePath(path, tolerance?) → Path` — every segment replaced by a polyline marked
+  `{origin:'flatten', of, tolerance}`. `offsetSegment`'s *fitted* chains are marked
+  `{origin:'offset-fit', …}`; its exact line/circular-arc offsets are deliberately not.
+
 ## Paths
 
 - `subpath(segments, {closed?}) → {segments, closed}`

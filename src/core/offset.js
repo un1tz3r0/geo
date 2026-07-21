@@ -28,6 +28,7 @@ import {
   startPoint,
   endPoint,
 } from './segment.js';
+import { withMeta } from './segment.js';
 import { arcCenter } from './arc.js';
 import { closingChord, subpath, path } from './path.js';
 import { vec2, add, scale, sub, len, cross, dist } from './vec2.js';
@@ -154,7 +155,11 @@ export function offsetSegment(seg, d, tolerance = FLATNESS) {
   if (seg.type === 'arc' && eq(seg.rx, seg.ry)) return offsetCircularArc(seg, d);
   const out = [];
   fitOffset(seg, d, tolerance, 0, out);
-  return out;
+  // Mark the approximation. Lines and circular arcs above return *exact* offsets and are
+  // deliberately left unmarked: `meta.origin` says "this geometry is a fit", which is
+  // what the F10 detectors use to tell an approximation apart from designed geometry.
+  const meta = { origin: 'offset-fit', of: seg.type, d, tolerance };
+  return out.map((piece) => withMeta(piece, meta));
 }
 
 // --- joins & assembly ------------------------------------------------------------------

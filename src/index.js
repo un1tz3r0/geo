@@ -52,6 +52,10 @@ export {
   derivative2At,
   curvatureAt,
   reverseSegment,
+  // Phase 11 (F10) kernel additions
+  subsegment,
+  withMeta,
+  metaOf,
 } from './core/segment.js';
 export { arcCenter } from './core/arc.js';
 export {
@@ -66,6 +70,7 @@ export {
   reverseSubpath,
 } from './core/path.js';
 export { windingAt, containsPoint } from './core/winding.js';
+export { linearizePath } from './core/linearize.js';
 export { nearestPointToPath } from './core/nearest.js';
 
 // --- nearest path → path (F7) ---
