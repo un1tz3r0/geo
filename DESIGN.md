@@ -480,51 +480,96 @@ them than exists — because under `overlap: 'clamp'` both are answered by askin
 and re-solving. `'skip'` and `'error'` keep the distinction visible, reserving
 `budget-shared` for genuine sum-overflow.
 
-## Centerline recovery — "unstroke" (Phase 12, F11) — planned
+## Centerline recovery — "unstroke" (Phase 12, F11)
 
-Also absent from the original brief; added 2026-07-21. The inverse of `stroke`: given a
-filled outline, recover the centerline path and the stroke width that produced it.
+Absent from the original brief; added and built 2026-07-21. The inverse of `stroke`: given
+a filled outline, recover the centerline path and the stroke width that produced it.
 
 **Contract.** Width is **constant per stroke**; the caller supplies a `widthRange` that
-brackets the search rather than the answer. Input may be arbitrary artwork, so the
-operator segments it into stroke-like regions and returns everything it could not explain
-as a `residual` path — recovering a plausible-looking centerline for a shape that was
-never a stroke is the failure mode to avoid, so unexplained geometry is handed back
-rather than guessed at. The report carries the detected cap and join styles, so
-re-stroking the result reproduces the input.
+brackets the search rather than the answer. Input may be arbitrary artwork, so the operator
+segments it into filled regions and returns everything it could not explain as a `residual`
+path with a named reason — recovering a plausible-looking centerline for a shape that was
+never a stroke is the failure mode to avoid, so unexplained geometry is handed back rather
+than guessed at. The report carries the detected cap and join styles, so re-stroking the
+result reproduces the input.
 
-**Why it comes last.** Every hard piece already exists by then:
+**Why it comes last.** Every hard piece already existed by then: F7's opposite-point probe
+(`oppositePoint`) is the matched-pair primitive; F10's `meetExtended` recovers the corner a
+join was cut from; `simplify` gives region topology; `pathArea` gives erosion; and the
+subdivide-and-fit cubic fitter was hoisted out of `offset.js` into `fitcurve.js` rather
+than written a third time.
 
-- The matched-pair primitive — "these two boundary stretches run equidistant and
-  anti-parallel" — is F7's sub-feature *interval* witness (brief §5), hoisted into a
-  reusable export.
-- A stroke's round joins **are** fillets of radius `w/2`, so F10's `unfilletPath` removes
-  them, and F10's extend-and-meet recovers a miter or bevel join's centerline corner.
-- Inward `offsetPath` + `simplify` give the erosion used to estimate width.
+**Width estimation** (`strokeWidthOf`) runs two independent estimators and cross-checks
+them, because a single one has no way to notice it was handed a non-stroke: a *pair
+histogram* over `matchedRuns` (the mode the most boundary length agrees on) and an
+*erosion* bisection (a ribbon's inward offset changes sign at `r = w/2`). Two corrections
+came out of building it and are recorded in the module: the eroded *area* is not usable
+(past half-width the offset inverts and `simplify` reports the flipped loop as positive, so
+erosion appears to vanish and come back), while the **signed area of the raw offset** is
+monotone through zero and needs no boolean pass at all; and erosion assumes a *ribbon-like*
+region, so a square — which collapses in two directions — is refused by the bracket check.
 
-**Width estimation** runs two independent estimators and cross-checks them, because a
-single one has no way to notice it was handed a non-stroke:
+`unstroke` uses that estimator only to *aim*. Its own walk re-measures the width as the
+mode of what it saw, because the cross-check is deliberately strict (erosion's bias grows
+with how wide a stroke is relative to its own shape) and recovery has a stronger test
+available: explain the entire boundary, then re-stroke and compare.
 
-1. *Pair histogram* — sample the boundary by arc length, match each sample to its
-   opposite, and take the sharp mode of the distance distribution. A real stroke has one;
-   a blob has none.
-2. *Erosion* — for a constant-width stroke, `area(erode(r))` is linear in `r` and reaches
-   zero at `r = w/2`, so fit the line and extrapolate. Robust to noise, and it needs an
-   exact `pathArea` (Green's theorem), which the kernel wants anyway.
+**The walk.** Each region's boundary is sampled by arc length and each sample matched to
+the point facing it across the interior. The walk is cut into **ribbons** wherever the
+correspondence fails, and each break is a real feature: the separation changed (a taper),
+consecutive cross-sections crossed (the pairing folded onto a different feature), the
+facing point jumped a whole width, or the midpoint stopped advancing (the region is
+collapsing around a point — which is why a disc, whose width estimate is perfectly good,
+has no centerline to recover). Walking is *cyclic*: a ribbon straddling a loop's seam is
+one ribbon, because where the seam falls is an artifact of whatever produced the path.
 
-Disagreement between the two lowers `confidence` or rejects the region outright.
+**Reconstruction** pairs boundary *segments*, not just sampled points, so the common cases
+come out exact rather than fitted: two anti-parallel lines give their midline exactly, two
+concentric circular arcs of radii `r ± w/2` give the arc of radius `r` exactly, and only
+genuinely curved pairs are fitted. The fitter's tolerance is the *ribbon's own spread* when
+that is coarser than the caller's: the two sides of a stroked curve are themselves fitted
+offsets, so a fitter told to hit 1e-3 against sides that disagree by 1e-2 cannot converge —
+it subdivides to its depth cap and returns slivers. (Measured: 35 s and a garbage answer,
+versus 80 ms and a usable one.)
 
-**Reconstruction** pairs boundary *segments*, not just sampled points, so the common
-cases come out exact rather than fitted: two parallel lines at distance `w` give the
-midline exactly; two concentric circular arcs of radii `r ± w/2` give the arc of radius
-`r` exactly. Only genuinely curved pairs fall back to fitting a cubic chain to the
-sampled midpoints — reusing the subdivide-and-fit helper from `offset.js` rather than
-introducing a third fitter.
+**Caps and joins** are read off the gap between two ribbons, and *which* gap it is follows
+from where it leads: back to the same ribbon's other side closes the stroke (a cap), into a
+different ribbon connects them (a join). A round cap is an arc of radius `w/2` whose centre
+is the endpoint; a butt cap is the chord across the ribbon. A join is classified from the
+*longer* of its two gaps, because a join's geometry is on the outside of the turn and the
+inside is just where two ribbons meet — and the inside of a miter joint looks exactly like
+a miter. The corner itself comes from `meetExtended` on the adjacent centerline pieces,
+exactly as un-fillet recovers a trimmed corner.
 
-**Known limit.** A stroke that overlaps itself loses information at the merge: the
-outline no longer has two matched sides there. That is reported as
-`unrecoverable-overlap` and routed to the residual — not reconstructed by
-medial-axis guesswork.
+**Two ambiguities are reported honestly rather than resolved silently:**
+
+- *Square caps.* A square cap extends the ribbon by `w/2` of straight parallel sides and
+  closes it with the same chord — which is precisely a butt cap on a centerline `w/2`
+  longer. The two are **the same filled region**, so recovery reports the simpler reading
+  and `caps: 'square'` asks for the other one (recovered by trimming `w/2` of arc length,
+  since where a square cap *begins* is tangent-continuous and invisible in the geometry).
+- *Miter past its limit.* `stroke` itself falls back to a bevel there, and the outline it
+  leaves is a bevel in every respect. Reporting 'miter' would be inventing an intention the
+  geometry does not carry.
+
+**Verification.** Every recovered stroke is re-stroked and compared to the region it came
+from; the deviation is reported and scaled into `confidence`, and a stroke that misses by
+more than 2% of its width is *also* routed to `residual`. The comparison avoids a boolean
+pass by asking the two directions differently: every point of the region's boundary must
+lie on the raw re-stroked outline (trimming only removes pieces, so the trimmed boundary is
+a subset of the raw one), and every point of the re-stroked outline must lie within the
+region (the pieces trimming would have removed are exactly the ones inside it).
+
+**Known limit.** A stroke that overlaps itself loses information at the merge: the outline
+no longer has two matched sides there, and the ribbon links cannot be paired up. Reported
+as `unrecoverable-overlap` and routed to the residual — not reconstructed by medial-axis
+guesswork.
+
+**Not built: variable-width recovery.** Dropped from planning (per user, 2026-07-21). There
+is nothing to invert: `stroke` takes a single constant `width`, so a variable-width recovery
+would answer a question the library cannot ask. A ribbon whose separation varies is already
+handled honestly — its spread refuses it and it lands in `residual`. If variable-width
+stroking is ever added, its inverse comes back with it.
 
 ## Shape & glyph generators (Phase 13, F12) — planned
 

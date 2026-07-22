@@ -268,3 +268,27 @@ test('public API exposes un-fillet / un-chamfer (Phase 11, H6–H8)', () => {
   const back = unfilletPath(filletPath(square, { radius: 2 }));
   assert.equal(serializePath(back), 'M 0 0 L 10 0 L 10 10 L 0 10 L 0 0 Z');
 });
+
+test('public API exposes centerline recovery (Phase 12, F11)', () => {
+  for (const name of [
+    'unstroke',
+    'centerlinePath',
+    'segmentRegions',
+    'fillRegions',
+    'strokeWidthOf',
+    'pairWidth',
+    'erosionHalfWidth',
+    'fitCubicChain',
+    'fitCubicCandidate',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, serializePath, stroke, unstroke } = api;
+  const got = unstroke(stroke(parsePath('M0 0 L60 0 L60 40'), { width: 8, join: 'miter' }), {
+    widthRange: [2, 20],
+  });
+  assert.equal(got.strokes.length, 1);
+  assert.equal(serializePath(got.strokes[0].centerline), 'M 0 0 L 60 0 L 60 40');
+  assert.equal(got.strokes[0].width, 8);
+  assert.equal(got.strokes[0].joins, 'miter');
+});

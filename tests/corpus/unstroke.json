@@ -1,0 +1,169 @@
+[
+  {
+    "id": "unstroke-line-butt-deviation",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 L60 0",
+    "args": { "width": 8, "cap": "butt", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-line-butt-width",
+    "op": "unstroke.roundTripWidth",
+    "input": "M0 0 L60 0",
+    "args": { "width": 8, "cap": "butt", "widthRange": [2, 20] },
+    "expected": 8,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-line-round-cap-style",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L60 0",
+    "args": { "width": 8, "cap": "round", "widthRange": [2, 20] },
+    "expected": "round/miter",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-square-cap-reads-as-butt",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L60 0",
+    "args": { "width": 8, "cap": "square", "widthRange": [2, 20] },
+    "expected": "butt/miter",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-square-cap-when-asked-for",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 L60 0",
+    "args": { "width": 8, "cap": "square", "caps": "square", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-polyline-miter-style-and-limit",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L40 0 L40 30",
+    "args": { "width": 8, "join": "miter", "widthRange": [2, 20] },
+    "expected": "butt/miter/1.4142",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-polyline-round-join-style",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L40 0 L40 30",
+    "args": { "width": 8, "join": "round", "widthRange": [2, 20] },
+    "expected": "butt/round",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-polyline-bevel-join-style",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L40 0 L40 30",
+    "args": { "width": 8, "join": "bevel", "widthRange": [2, 20] },
+    "expected": "butt/bevel",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-polyline-deviation",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 L40 0 L40 30",
+    "args": { "width": 8, "join": "miter", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-arc-deviation",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 A40 40 0 0 1 60 20",
+    "args": { "width": 6, "cap": "butt", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-cubic-deviation-within-fit-tolerance",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 C20 30 60 30 80 0",
+    "args": { "width": 7, "cap": "butt", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-3
+  },
+  {
+    "id": "unstroke-closed-triangle-style",
+    "op": "unstroke.roundTripStyle",
+    "input": "M0 0 L60 0 L30 40 Z",
+    "args": { "width": 8, "join": "miter", "widthRange": [2, 20] },
+    "expected": "closed/miter/2.2361",
+    "tol": 0
+  },
+  {
+    "id": "unstroke-closed-triangle-deviation",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M0 0 L60 0 L30 40 Z",
+    "args": { "width": 8, "join": "miter", "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-closed-circle-deviation",
+    "op": "unstroke.roundTripDeviation",
+    "input": "M30 0 A30 30 0 0 1 -30 0 A30 30 0 0 1 30 0 Z",
+    "args": { "width": 6, "widthRange": [2, 20] },
+    "expected": 0,
+    "tol": 1e-6
+  },
+  {
+    "id": "unstroke-annulus-is-one-region",
+    "op": "unstroke.regionCount",
+    "input": "M30 0 A30 30 0 0 1 -30 0 A30 30 0 0 1 30 0 Z M27 0 A27 27 0 0 0 -27 0 A27 27 0 0 0 27 0 Z",
+    "expected": 1,
+    "tol": 0
+  },
+  {
+    "id": "unstroke-blob-is-refused",
+    "op": "unstroke.strokeCount",
+    "input": "M0 0 L40 0 L40 40 L0 40 Z",
+    "args": { "widthRange": [1, 60] },
+    "expected": 0,
+    "tol": 0
+  },
+  {
+    "id": "unstroke-blob-goes-to-residual",
+    "op": "unstroke.residualArea",
+    "input": "M0 0 L40 0 L40 40 L0 40 Z",
+    "args": { "widthRange": [1, 60] },
+    "expected": 1600,
+    "tol": 1e-9
+  },
+  {
+    "id": "unstroke-taper-is-refused",
+    "op": "unstroke.strokeCount",
+    "input": "M0 -6 L60 -0.5 L60 0.5 L0 6 Z",
+    "args": { "widthRange": [0.5, 20] },
+    "expected": 0,
+    "tol": 0
+  },
+  {
+    "id": "unstroke-disc-has-no-centerline",
+    "op": "unstroke.strokeCount",
+    "input": "M20 0 A20 20 0 0 1 -20 0 A20 20 0 0 1 20 0 Z",
+    "args": { "widthRange": [1, 60] },
+    "expected": 0,
+    "tol": 0
+  },
+  {
+    "id": "unstroke-two-strokes-and-a-blob",
+    "op": "unstroke.strokeCount",
+    "input": "M0 -2 L80 -2 L80 2 L0 2 Z M0 25 L80 25 L80 35 L0 35 Z M0 60 L30 60 L30 90 L0 90 Z",
+    "args": { "widthRange": [1, 20] },
+    "expected": 2,
+    "tol": 0
+  },
+  {
+    "id": "unstroke-two-strokes-and-a-blob-residual",
+    "op": "unstroke.residualArea",
+    "input": "M0 -2 L80 -2 L80 2 L0 2 Z M0 25 L80 25 L80 35 L0 35 Z M0 60 L30 60 L30 90 L0 90 Z",
+    "args": { "widthRange": [1, 20] },
+    "expected": 900,
+    "tol": 1e-9
+  }
+]

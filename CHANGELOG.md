@@ -5,6 +5,46 @@ All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 ## 2026-07-21
 
 ### Added
+- **Phase 12 — F11 centerline recovery ("unstroke")** (`src/core/unstroke.js`,
+  `src/core/fitcurve.js`), items J1–J8:
+  - **`unstroke(path, opts)`** — the inverse of `stroke`. Splits arbitrary artwork into
+    filled regions, recovers each stroke's centerline, width, caps, joins and implied
+    miter limit, and hands back everything it could not explain as `residual` with a
+    named reason (`no-consistent-width`, `boundary-unmatched`, `no-ribbons`,
+    `unpaired-side`, `degenerate-centerline`, `unrecoverable-overlap`,
+    `restroke-mismatch`). Plus `centerlinePath` (geometry only), `segmentRegions` (the
+    per-region verdict) and `fillRegions` (connected regions with their holes; an island
+    inside a hole is its own region).
+  - **Exact where exactness exists:** two anti-parallel straight sides give their midline
+    exactly, two concentric circular arcs of radii `r ± w/2` give the arc of radius `r`
+    exactly. `unstroke(stroke(p, w, cap, join))` reproduces line, polyline, arc and closed
+    centerlines to ~1e-14; a stroked cubic — whose sides are themselves *fitted* offsets —
+    to ~3e-5.
+  - **Ribbon walk** — each boundary sample matched to the point facing it across the
+    interior (F7's `oppositePoint`), cut into ribbons wherever the pairing changes
+    separation, folds onto another feature, jumps a width, or stops advancing. Cyclic, so
+    a ribbon straddling a loop's seam stays one ribbon.
+  - **Caps and joins** read off the gap between ribbons — a gap leading back to the same
+    ribbon's other side is a cap, one leading elsewhere is a join — with the corner
+    recovered by F10's `meetExtended`, and the join classified from the *longer* of its
+    two gaps (the inside of a miter joint looks exactly like a miter).
+  - **Two ambiguities reported rather than resolved:** a square cap is the same filled
+    region as a butt cap on a centerline `w/2` longer (butt is reported; `caps: 'square'`
+    asks for the other), and a miter past its limit was drawn as a bevel and comes back as
+    one.
+  - **Verification** — every recovered stroke is re-stroked and compared to its region;
+    `deviation` is reported, scaled into `confidence`, and a miss over 2% of the width
+    also routes the region to `residual`.
+  - **`src/core/fitcurve.js`** — the subdivide-and-fit cubic fitter hoisted out of
+    `offset.js` unchanged (`fitCubicChain` over a *fittable*: `point`/`tangent`/`error`/
+    `split`), so centerline recovery reuses it instead of adding a third fitter.
+  - **Demo `examples/unstroke.html`** (X9) — draggable centerline (polyline / curve /
+    closed / self-crossing) → stroke → recovered centerline drawn over the original, with
+    width, styles, deviation and confidence live, and residual regions annotated in place
+    with the reason they were refused. Verified in Chrome; landing card added.
+  - 27 unit tests + 12 round-trip/acceptance tests (full cap × join matrix over eight
+    shapes, with a raster XOR-area bar) + 6 fitter tests, 21 corpus cases in
+    `tests/corpus/unstroke.json`, REFERENCE + DESIGN sections. 551 tests passing.
 - **Phase 11 — F10 corner treatments** (`src/core/{fillet,corner-ops,corners,unfillet,
   linearize}.js`), items H1–H8:
   - **Kernel groundwork:** `subsegment(seg, t0, t1)` over arbitrary parameter ranges,

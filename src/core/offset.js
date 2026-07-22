@@ -8,16 +8,18 @@
 // normal pointing at the center). Everything else (quads, cubics, elliptical arcs)
 // has no closed-form offset in the segment vocabulary: the offset of a Bézier is not
 // a Bézier, the offset of an ellipse is not an ellipse. Those are approximated by
-// recursive subdivide-and-fit (the standard approach; see e.g. Pomax's Bézier primer,
+// recursive subdivide-and-fit — the standard approach (see e.g. Pomax's Bézier primer,
 // "offsetting"): fit one cubic per piece whose endpoints/end tangents match the true
 // offset and whose midpoint interpolates it, subdividing until sampled offset-distance
-// error is within tolerance. Offset cusps (curvature radius = |d| on the concave side)
+// error is within tolerance. The recursion itself lives in `fitcurve.js`, hoisted out of
+// here unchanged so F11 centerline recovery fits its midlines with the same code; what
+// stays here is what makes it an *offset*: where the offset curve is, and what "close
+// enough" means for one. Offset cusps (curvature radius = |d| on the concave side)
 // are localized by the recursion rather than solved for; the depth cap bounds work
 // there and the result is best-effort in a vanishing neighborhood of the cusp.
 
 import {
   line,
-  cubic,
   arc,
   pointAt,
   derivativeAt,
@@ -31,15 +33,9 @@ import {
 import { withMeta } from './segment.js';
 import { arcCenter } from './arc.js';
 import { closingChord, subpath, path } from './path.js';
-import { vec2, add, scale, sub, len, cross, dist } from './vec2.js';
+import { fitCubicChain, CHECK_TS } from './fitcurve.js';
+import { vec2, add, scale, sub, cross, dist } from './vec2.js';
 import { eq, EPS, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
-
-// Maximum subdivide-and-fit recursion depth (2^16 pieces worst case; in practice the
-// error test converges in a handful of levels except at offset cusps).
-const MAX_FIT_DEPTH = 16;
-
-// Candidate error is validated at these parameters (midpoint is interpolated exactly).
-const CHECK_TS = [1 / 8, 1 / 4, 3 / 8, 5 / 8, 3 / 4, 7 / 8];
 
 // True offset point at parameter t of the base segment.
 function offsetPointAt(seg, t, d) {
@@ -72,40 +68,9 @@ function offsetCircularArc(seg, d) {
   ];
 }
 
-// One candidate cubic for the offset of a whole base piece: endpoints at the true
-// offset endpoints, handle directions along the base end tangents (offset tangents are
-// parallel to base tangents), handle lengths α, β solved so the candidate's midpoint
-// B(1/2) = (P0 + 3P1 + 3P2 + P3)/8 interpolates the true offset midpoint:
-//   α·T0 − β·T1 = (8/3)·(m − (p0+p3)/2).
-// Near-parallel end tangents make the 2×2 system singular; fall back to chord/3 handle
-// lengths and let the error check force subdivision if that is not good enough.
-function fitCandidate(piece, d) {
-  const p0 = offsetPointAt(piece, 0, d);
-  const p3 = offsetPointAt(piece, 1, d);
-  const t0 = tangentAt(piece, 0);
-  const t1 = tangentAt(piece, 1);
-  if (len(t0) <= EPS || len(t1) <= EPS) return null; // base cusp at an endpoint
-  const m = offsetPointAt(piece, 0.5, d);
-
-  const rx = (8 / 3) * (m.x - (p0.x + p3.x) / 2);
-  const ry = (8 / 3) * (m.y - (p0.y + p3.y) / 2);
-  const det = t0.x * -t1.y - -t1.x * t0.y; // |T0 −T1|
-  let alpha;
-  let beta;
-  if (Math.abs(det) > 1e-12) {
-    alpha = (rx * -t1.y - -t1.x * ry) / det;
-    beta = (t0.x * ry - rx * t0.y) / det;
-  }
-  if (!(alpha > 0) || !(beta > 0)) {
-    // Singular or backwards-pointing solution: neutral heuristic handles.
-    const third = Math.hypot(p3.x - p0.x, p3.y - p0.y) / 3;
-    alpha = third;
-    beta = third;
-  }
-  return cubic(p0, add(p0, scale(t0, alpha)), sub(p3, scale(t1, beta)), p3);
-}
-
-// Max |distance(candidate(t), base piece) − |d|| over the check parameters.
+// Max |distance(candidate(t), base piece) − |d|| over the check parameters. This, not
+// same-parameter deviation, is what "the offset is good enough" means: the offset curve's
+// parameterization is nobody's business but its own.
 function fitError(candidate, piece, d) {
   let worst = 0;
   for (const t of CHECK_TS) {
@@ -115,22 +80,16 @@ function fitError(candidate, piece, d) {
   return worst;
 }
 
-// Recursive subdivide-and-fit for segments without an exact offset.
-function fitOffset(piece, d, tolerance, depth, out) {
-  const candidate = fitCandidate(piece, d);
-  if (candidate !== null && fitError(candidate, piece, d) <= tolerance) {
-    out.push(candidate);
-    return;
-  }
-  if (depth >= MAX_FIT_DEPTH) {
-    // Best effort at the cap (offset cusp neighborhood): emit the candidate, or a
-    // straight connector when the piece endpoint tangents are degenerate.
-    out.push(candidate ?? line(offsetPointAt(piece, 0, d), offsetPointAt(piece, 1, d)));
-    return;
-  }
-  const [a, b] = splitAt(piece, 0.5);
-  fitOffset(a, d, tolerance, depth + 1, out);
-  fitOffset(b, d, tolerance, depth + 1, out);
+// The base segment's offset, described to the shared fitter (fitcurve.js): where the
+// offset curve is, which way it points, how wrong a candidate is, and how to halve it.
+// Offset tangents are parallel to base tangents, so `tangent` needs no correction.
+function offsetFittable(piece, d) {
+  return {
+    point: (t) => offsetPointAt(piece, t, d),
+    tangent: (t) => tangentAt(piece, t),
+    error: (candidate) => fitError(candidate, piece, d),
+    split: () => splitAt(piece, 0.5).map((half) => offsetFittable(half, d)),
+  };
 }
 
 /**
@@ -153,8 +112,7 @@ export function offsetSegment(seg, d, tolerance = FLATNESS) {
   }
   if (seg.type === 'line') return offsetLine(seg, d);
   if (seg.type === 'arc' && eq(seg.rx, seg.ry)) return offsetCircularArc(seg, d);
-  const out = [];
-  fitOffset(seg, d, tolerance, 0, out);
+  const out = fitCubicChain(offsetFittable(seg, d), { tolerance });
   // Mark the approximation. Lines and circular arcs above return *exact* offsets and are
   // deliberately left unmarked: `meta.origin` says "this geometry is a fit", which is
   // what the F10 detectors use to tell an approximation apart from designed geometry.

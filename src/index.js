@@ -113,6 +113,18 @@ export { samplePath, nodeNormals } from './core/sample.js';
 // --- offset / stroke (F5) ---
 export { offsetSegment, offsetSubpath, offsetPath } from './core/offset.js';
 export { stroke } from './core/stroke.js';
+export { fitCubicChain, fitCubicCandidate, parameterDeviation } from './core/fitcurve.js';
+
+// --- centerline recovery, the inverse of stroke (F11) ---
+export {
+  unstroke,
+  centerlinePath,
+  segmentRegions,
+  fillRegions,
+  strokeWidthOf,
+  pairWidth,
+  erosionHalfWidth,
+} from './core/unstroke.js';
 
 // --- boolean ops / cut (F6) ---
 export { intersectSegments } from './core/intersections.js';

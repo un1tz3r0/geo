@@ -350,47 +350,65 @@ Items lettered J1–J8.
       and regains positive area, so the bracket check refuses it (right answer, method
       limitation). Erosion is accurate to ~10% and is a corroborator; pairing is the
       reported measurement + tests on known widths, cap/join matrix, taper, square, disc
-- [ ] J3: region segmentation — split arbitrary input into connected filled regions
-      (subpath containment/annulus topology + booleans); a region is stroke-like when a
-      high fraction of its boundary length matches at a consistent distance inside
-      `widthRange`. Multiple modes → multiple strokes of different widths. Everything
-      unmatched or inconsistent goes to `residual` (never guessed at)
-      + tests (two strokes of different widths + a filled blob in one input)
-- [ ] J4: exact centerline reconstruction from matched **segment** pairs (not just
-      sampled points): parallel line pair → midline (exact); concentric circular arcs
-      (radii r ± w/2) → arc of radius r (exact); anything else → cubic chain fitted to
-      the sampled midpoints within tolerance (hoist the subdivide-and-fit helper out of
-      `offset.js` `fitCandidate`/`fitError` rather than writing a third fitter)
-      + tests asserting exactness for line/arc pairs and deviation bounds otherwise
-- [ ] J5: cap & join consumption + classification — round cap (semicircle r = w/2
-      centered on the centerline endpoint), butt (single perpendicular line of length
-      ≈ w), square (3-run U extending w/2); round join (`unfilletPath` at radius w/2 as a
-      pre-pass — a stroke's round joins *are* fillets), miter (recovered by
-      `meetExtended` on the adjacent centerline pieces, which also implies the
-      `miterLimit`), bevel (short chord, same meet). One cap style and one join style per
-      stroke: vote, report, and downgrade confidence on disagreement
-- [ ] J6: topology & assembly — open stroke = one closed loop traversing sideA/cap/sideB/
-      cap; closed stroke = annulus pair (outer + inner, opposite orientations, exactly
-      what `stroke` emits). Chain matched runs into open/closed centerline subpaths.
-      Branching (self-overlapping strokes whose outline merged) is **not** guessed:
-      reported as `unrecoverable-overlap` in `reasons[]` and routed to `residual`
-- [ ] J7: API — `unstroke(pth, {widthRange, tolerance, caps?, joins?})` →
-      `{strokes:[{centerline, width, caps, joins, miterLimit?, confidence}], residual,
-      reasons[]}`; `centerlinePath(pth, opts)` → Path convenience wrapper;
-      `strokeWidthOf(pth, opts)` → number|null probe. Validation, named failure reasons,
-      no mutation
-- [ ] J8: acceptance + docs — round-trip `unstroke(stroke(p, w, cap, join))` over the
-      **full cap × join matrix** for line/arc/cubic centerlines, open and closed
-      (centerline deviation + width within tolerance, styles reported correctly);
-      re-stroke-and-compare (raster XOR area) as the `confidence` metric and as the
-      acceptance bar; negative tests (filled blob → residual, variable-width ribbon
-      rejected, `simplify`'d self-overlapping stroke → `unrecoverable-overlap`);
-      index exports + layering smoke test; corpus `unstroke.json`; demo
-      `examples/unstroke.html` (X9: draggable centerline → stroke → recovered centerline
-      overlaid, width readout, residual highlighted); DESIGN/REFERENCE/CHANGELOG
-- [ ] J9 (stretch): variable-width recovery — centerline + half-width profile w(s) for
-      ribbons whose distance varies inside `widthRange`. Exit to its own phase after 3
-      stuck attempts (same rule as Phase 7 item D)
+- [x] J3: region segmentation — `fillRegions` (simplify → loop nesting by containment,
+      an island inside a hole is its own region) + `segmentRegions` (per-region verdict).
+      A region is stroke-like when enough of its boundary matches at a consistent distance
+      (`minMatchFraction`, default 0.5) *and* the whole boundary can be explained; anything
+      else is handed back in `residual` with a named reason. Tests: annulus = one region
+      with a hole, island-in-hole, two strokes of different widths + a filled blob.
+- [x] J4: exact centerline reconstruction from matched **segment** pairs. The walk is cut
+      into blocks sharing a segment pair: anti-parallel lines → their midline (exact),
+      concentric arcs at r ± w/2 → the arc of radius r (exact), everything else fitted —
+      consecutive fitted blocks merged first so a stroked cubic is one fit, not a dozen.
+      The fitter was hoisted out of `offset.js` into `src/core/fitcurve.js` unchanged (a
+      *fittable* = point/tangent/error/split) and offset.js now calls it; 6 tests of its
+      own. **Correction to the plan:** the fit tolerance cannot be the caller's — the sides
+      of a stroked curve are themselves fitted offsets, and a fitter told to hit 1e-3
+      against sides that disagree by 1e-2 subdivides to its depth cap (measured: 35 s and a
+      chain of slivers). The ribbon's own spread is the floor, plus a depth cap.
+- [x] J5: cap & join classification from the gap between ribbons — round cap = arc of
+      radius w/2 (its centre *is* the endpoint), butt = the chord across the ribbon; round
+      join = arc of w/2 about the corner, miter = two lines meeting at a tip (whose
+      distance over w/2 is the implied `miterLimit`), bevel = anything else. Corners come
+      from `meetExtended` on the adjacent centerline pieces. Votes are per stroke and
+      disagreement lowers confidence. **Three corrections to the plan:** (a) no
+      `unfilletPath` pre-pass was needed — round joins are read directly off the gap, and a
+      pre-pass would have had to run before the ribbons were known; (b) a square cap is
+      *not* a distinguishable third case — it is the same filled region as a butt cap on a
+      centerline w/2 longer, so the simpler reading is reported and `caps: 'square'` asks
+      for the other; (c) a join is classified from the **longer** of its two gaps, because
+      the inside of a miter joint is shaped exactly like a miter.
+- [x] J6: topology & assembly — ribbons are paired with the side facing them, then linked
+      end to end: a gap leading back to a ribbon's own other side is a cap, one leading
+      into a different ribbon is a join. Chains terminated by caps are open subpaths, cycles
+      are closed ones (a circle comes back as two arcs, since no single SVG arc can sweep a
+      full turn). Links that do not agree from both ends are refused as
+      `unrecoverable-overlap`; a region whose midpoints never advance is
+      `degenerate-centerline` (which is what a disc is).
+- [x] J7: API — `unstroke(pth, opts)` → `{strokes:[{centerline, width, caps, joins,
+      miterLimit, closed, deviation, confidence, region}], residual, reasons[]}`, plus
+      `centerlinePath`, `segmentRegions`, `fillRegions` and the J2 probes. Validation,
+      named reasons, no mutation, empty input → empty answer. Recovery aims with the
+      pairing mode and re-measures from its own walk rather than requiring
+      `strokeWidthOf`'s cross-check to pass — the end-to-end re-stroke check is the
+      stronger judge, and a fat stroke is still a stroke.
+- [x] J8: acceptance + docs — `tests/unstroke-roundtrip.test.js` runs the full cap × join
+      matrix over eight shapes (line / polyline / arc / cubic / line+arc, open; triangle /
+      circle / round-rect, closed) and asserts centerline deviation, width, styles, and a
+      **raster XOR-area** bar under 0.2%. The per-shape deviation budgets are themselves
+      documentation: 1e-8 where the ribbon is one exact segment pair, 1e-4 where it spans
+      several, 1e-3 where the sides are fitted offsets. Negatives: blob, taper, disc,
+      simplify'd self-crossing X. Index exports + layering smoke test; 21 corpus cases;
+      demo `examples/unstroke.html` (X9) verified in Chrome (all four inputs, cap/join
+      matrix, blob residual, clean console) + landing card; README/DESIGN/REFERENCE/
+      CHANGELOG.
+- ~~J9 (stretch): variable-width recovery~~ — **removed from planning 2026-07-21** (per
+  user). It has no counterpart to invert: `stroke` takes a single constant `width`, so
+  there is no variable-width stroking capability in the library and a variable-width
+  *recovery* would answer a question nothing here can ask. F11 stays the exact inverse of
+  F5. A ribbon whose separation varies is already handled honestly — the pairing
+  estimator's `spread` refuses it and it lands in `residual`. If variable-width stroking
+  is ever added, its inverse comes back with it, in the same phase.
 
 ## Phase 13 — F12 shape & glyph generators (planned 2026-07-21)
 New module tree `src/shapes/`. Constructions only — pure functions returning Paths, no
@@ -488,9 +506,11 @@ New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
 
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
-Interactive example demos (`examples/`) COMPLETE: X1–X7 (landing + 5 demos).
+Interactive example demos (`examples/`) COMPLETE: X1–X9 (landing + 7 demos).
 Phases 9 (F7) and 10 (F8) complete — 396 tests passing.
 Phase 11 (F10 corner treatments) complete incl. the demo — 484 tests passing.
-Next: F11 centerline recovery (Phase 12) → F12 shape/glyph generators (Phase 13) →
-F13 bounding volumes & shape search (Phase 14). Phases 11–14 were all added 2026-07-21
-and are absent from the original brief._
+Phase 12 (F11 centerline recovery) complete incl. the demo — 551 tests passing. J9
+(variable-width recovery) was removed from planning rather than deferred; see above.
+Next: F12 shape/glyph generators (Phase 13) → F13 bounding volumes & shape search
+(Phase 14). Phases 11–14 were all added 2026-07-21 and are absent from the original
+brief._

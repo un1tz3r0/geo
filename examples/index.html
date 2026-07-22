@@ -24,7 +24,7 @@
   import {
     vec2, path, subpath, line, cubic, arc,
     serializePath, pathBoundingBox,
-    stroke, booleanPath, spiroToPath, filletPath,
+    stroke, booleanPath, spiroToPath, filletPath, simplify, centerlinePath,
   } from '../src/index.js';
 
   // Each thumbnail is built from the library and rendered as inline SVG via serializePath.
@@ -34,6 +34,19 @@
     const vb = `${b.minX - pad} ${b.minY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
     return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">
       <path d="${serializePath(pth)}" fill="${fill}" fill-rule="${rule}" stroke="${strokeColor}" stroke-width="${width}"
+            stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+    </svg>`;
+  }
+  // Two paths in one thumbnail, sharing a viewBox: the outline behind, the recovered
+  // centerline through it.
+  function thumbPair(back, front) {
+    const b = pathBoundingBox(back);
+    const pad = Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.12 + 6;
+    const vb = `${b.minX - pad} ${b.minY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`;
+    return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet">
+      <path d="${serializePath(back)}" fill="rgba(59,110,245,0.14)" stroke="#9aa0ad" stroke-width="2"
+            vector-effect="non-scaling-stroke" />
+      <path d="${serializePath(front)}" fill="none" stroke="#3b6ef5" stroke-width="3"
             stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
     </svg>`;
   }
@@ -68,6 +81,16 @@
   })(), { closed: true })]);
   const cornerRounded = safeThumb(() => filletPath(cornerBase, { radius: 14 }));
 
+  // Centerline-recovery thumbnail: a stroked polyline, with the centerline `unstroke`
+  // gets back out of it drawn through the middle. Both halves are computed here, live.
+  const unstrokeBase = path([subpath([
+    line(vec2(20, 110), vec2(80, 30)), line(vec2(80, 30), vec2(150, 95)), line(vec2(150, 95), vec2(210, 25)),
+  ], { closed: false })]);
+  const unstrokeOutline = safeThumb(() => simplify(stroke(unstrokeBase, { width: 26, join: 'round' })));
+  const unstrokeCenter = unstrokeOutline
+    ? safeThumb(() => centerlinePath(unstrokeOutline, { widthRange: [8, 60] }))
+    : '';
+
   const demos = [
     {
       href: 'playground.html', title: 'Playground', live: true,
@@ -93,6 +116,11 @@
       href: 'corners.html', title: 'Corner treatments', live: true,
       desc: 'Fillet, chamfer and un-fillet on a draggable polygon or closed curve. Every refused corner is annotated with the reason it was refused, and the linearized-circle input shows the run analysis declining to "restore" corners that were never drawn.',
       thumb: cornerRounded ? safeThumb(() => thumbSvg(cornerRounded, { fill: 'rgba(59,110,245,0.14)', width: 2 })) : '',
+    },
+    {
+      href: 'unstroke.html', title: 'Centerline recovery', live: true,
+      desc: 'The inverse of stroke: recover the centerline, width, caps and joins from a filled outline. Drag the centerline and watch the recovered one land on top of it — or move it somewhere it cannot be recovered from, and watch the region be handed back as residual with a reason.',
+      thumb: unstrokeOutline && unstrokeCenter ? thumbPair(unstrokeOutline, unstrokeCenter) : '',
     },
     {
       href: 'raster.html', title: 'Rasterizer', live: true,

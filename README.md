@@ -4,18 +4,21 @@ Zero-dependency 2D path geometry for JavaScript (ES6 modules) — SVG path parsi
 kernel (Bézier + true elliptical arcs), exact winding/containment, anti-aliased
 rasterization, nearest-point queries, arc-length sampling/normals, offset/stroke-to-path,
 exact true-curve boolean ops (union / intersection / difference / xor, path cutting,
-and `simplify` self-union), and FontForge-style spiro spline conversion in both
-directions.
+and `simplify` self-union), corner treatments (fillet / chamfer and their removal),
+centerline recovery from a stroked outline, and FontForge-style spiro spline conversion
+in both directions.
 
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: Phases 0–8 done (F0–F6, F9) — 318 tests passing. Booleans read each operand
+> Status: Phases 0–12 done (F0–F11) — 551 tests passing. Booleans read each operand
 > under its own fill rule, handle shared/tangential/nested/identical degeneracies, and
 > auto-simplify self-intersecting operands. Spiro conversion (`spiroToPath` /
 > `pathToSpiro`) follows FontForge knot semantics with tolerance-based round-trips.
-> Next: F7 nearest path-to-path, F8 fill-between. See [`TODO.md`](./TODO.md) and
-> [`REFERENCE.md`](./REFERENCE.md) for the full API.
+> `unstroke` inverts `stroke` — centerline, width, caps and joins out of a filled
+> outline, with everything it cannot explain handed back as `residual` rather than
+> guessed at. Next: F12 shape & glyph generators, F13 bounding volumes & shape search.
+> See [`TODO.md`](./TODO.md) and [`REFERENCE.md`](./REFERENCE.md) for the full API.
 
 ## Requirements
 
@@ -83,6 +86,10 @@ Then open the printed URL for the demo gallery:
   curve, with every refused corner annotated in place with the reason it was refused; the
   linearized-circle input shows the run analysis declining to "restore" corners that were
   never drawn.
+- **Centerline recovery** — the inverse of stroke: drag a centerline, watch it get
+  stroked and then recovered from the filled outline alone, drawn back over the original.
+  Width, caps, joins, re-stroke deviation and confidence are live; a self-crossing stroke
+  and a filled blob show the residual being handed back with the reason it was refused.
 - **Rasterizer** — a magnified coverage grid over an editable pentagram; analytic /
   supersample / hybrid modes and nonzero vs even-odd fill rules.
 

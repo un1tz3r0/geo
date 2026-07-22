@@ -263,6 +263,59 @@ the boolean engine (F6).
   (SVG). Open subpaths become one closed outline (two offset sides + two caps);
   closed subpaths become two opposite-winding boundaries (an annulus).
 
+### Curve fitting (shared by F5 and F11)
+
+- `fitCubicCandidate(piece) → seg | null` — one cubic whose endpoints and end tangents
+  match the *fittable* `piece` (`{point(t), tangent(t)}`) and whose midpoint interpolates
+  it; `null` at a cusp.
+- `fitCubicChain(piece, {tolerance?, maxDepth?}) → seg[]` — subdivide-and-fit. `piece`
+  also supplies `error(candidate)` — its own notion of "close enough", because the
+  meaningful one differs (offsetting measures |distance to the base curve − |d||,
+  centerline recovery measures |distance to the ribbon's side − w/2|) — and `split()`,
+  the same curve as two fittables. Always returns at least one segment; at `maxDepth`
+  it emits the best candidate rather than recursing.
+- `parameterDeviation(candidate, piece) → number` — the plain same-parameter deviation
+  metric, for callers with nothing better to compare against.
+
+## Centerline recovery — "unstroke" (F11)
+
+The inverse of `stroke`. Nothing is guessed: a region that cannot be explained as a
+constant-width stroke comes back in `residual` with a named reason.
+
+- `unstroke(path, {widthRange?, tolerance?, caps?, joins?, minMatchFraction?, spacing?,
+  widthTolerance?, verify?}) → {strokes, residual, reasons}` —
+  `strokes[i] = {centerline, width, caps, joins, miterLimit, closed, deviation,
+  confidence, region}`. `caps` is `null` for a closed stroke, otherwise
+  `'butt' | 'round' | 'square' | 'unknown'`; `joins ∈ {'miter','round','bevel'}`;
+  `miterLimit` is the ratio the recovered miters *needed* (a lower bound on the
+  original), or `null`. `deviation` is how far re-stroking the answer strays from the
+  region it came from, in length units; `confidence` is that scaled against the
+  half-width and reduced when the style votes disagree. `residual` is a Path of every
+  region that was not explained (plus any whose re-stroke missed by more than 2% of its
+  width), and `reasons[]` says why: `no-consistent-width`, `boundary-unmatched`,
+  `no-ribbons`, `unpaired-side`, `degenerate-centerline`, `unrecoverable-overlap`,
+  `restroke-mismatch`, `analysis-failed`.
+- `centerlinePath(path, opts?) → Path` — the recovered centerlines only, one subpath
+  each; regions that were not strokes contribute nothing.
+- `segmentRegions(path, opts?) → {path, width, confidence, strokeLike, reason}[]` — the
+  per-region verdict, without assembling the answer.
+- `fillRegions(path) → Path[]` — connected filled regions of arbitrary artwork, one Path
+  each with its holes (outer boundary first). An island inside a hole is its own region.
+- `strokeWidthOf(path, {widthRange?, agreement?, tolerance?}) → {width, confidence,
+  pairs, erosion, support, spread} | null` — the width probe: two independent estimators,
+  cross-checked. `null` when they disagree beyond `agreement` (default 12%), which is the
+  useful answer for a shape that was never a stroke.
+- `pairWidth(path, opts?)` / `erosionHalfWidth(path, opts?)` — the two estimators
+  separately. Erosion is a *corroborator* accurate to ~10%, and returns `null` for a
+  region that collapses in two directions at once (a square, a blob) rather than
+  reporting a number for it.
+
+**Two documented ambiguities.** A square cap on a straight end is the same filled region
+as a butt cap on a centerline `w/2` longer, so the butt reading is reported and
+`caps: 'square'` asks for the other. A miter that exceeded its limit was drawn as a bevel
+and is reported as a bevel. Both re-stroke back to the input, which is the only test an
+ambiguity admits.
+
 ## Intersections / cut / booleans (F6)
 
 - `intersectSegments(a, b) → {points, overlaps}` — every intersection of two

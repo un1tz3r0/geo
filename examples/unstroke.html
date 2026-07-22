@@ -1,0 +1,298 @@
+<title>Centerline recovery — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Centerline recovery</h1>
+  <span class="sub">stroke → outline → unstroke, with the answer laid over the truth</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import {
+    vec2, path, subpath, line, cubic,
+    stroke, simplify, unstroke, serializePath, pathArea,
+  } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawText, drawHandles } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { boundsOfPoints, fmt } from './common/geom.js';
+  import { makeDragController } from './common/drag.js';
+  import { makePanel } from './common/ui.js';
+
+  const canvas = document.getElementById('c');
+
+  // Four inputs, because what makes recovery hard differs per shape:
+  //   polyline — joins, and the corner the outline no longer contains
+  //   curve    — sides that are *fitted* offsets, so nothing is exact any more
+  //   closed   — an annulus: no caps at all, and a centerline that has to close
+  //   crossing — a stroke whose outline merged with itself. Not recoverable, and the
+  //              demo exists partly to show it being refused rather than guessed at.
+  const SHAPES = {
+    polyline: () => [vec2(40, 190), vec2(150, 60), vec2(250, 150), vec2(330, 60)],
+    // Gentler than the polyline on purpose: a curve whose own radius drops below w/2
+    // *cannot* be recovered (its outline has folded over itself), and the default should
+    // start somewhere that works — dragging it into that state is the interesting part.
+    curve: () => [vec2(40, 165), vec2(160, 75), vec2(320, 150)],
+    closed: () => [vec2(90, 60), vec2(280, 70), vec2(300, 190), vec2(120, 200)],
+    crossing: () => [vec2(60, 60), vec2(300, 200), vec2(300, 60), vec2(60, 200)],
+  };
+
+  const state = { kind: 'polyline', pts: SHAPES.polyline() };
+
+  function centerlineOf() {
+    const pts = state.pts;
+    if (state.kind === 'curve') {
+      // One cubic per span, tangents from the neighbours (Catmull-Rom-ish): a smooth
+      // input whose offset sides can only be approximated.
+      const segs = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const prev = pts[i - 1] ?? p0;
+        const next = pts[i + 2] ?? p1;
+        segs.push(cubic(
+          p0,
+          vec2(p0.x + (p1.x - prev.x) / 5, p0.y + (p1.y - prev.y) / 5),
+          vec2(p1.x - (next.x - p0.x) / 5, p1.y - (next.y - p0.y) / 5),
+          p1,
+        ));
+      }
+      return path([subpath(segs, { closed: false })]);
+    }
+    if (state.kind === 'closed') {
+      const segs = pts.map((p, i) => line(p, pts[(i + 1) % pts.length]));
+      return path([subpath(segs, { closed: true })]);
+    }
+    if (state.kind === 'crossing') {
+      // Two bars that cross: one path, two subpaths, one merged region.
+      return path([
+        subpath([line(pts[0], pts[1])], { closed: false }),
+        subpath([line(pts[2], pts[3])], { closed: false }),
+      ]);
+    }
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) segs.push(line(pts[i], pts[i + 1]));
+    return path([subpath(segs, { closed: false })]);
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'group', label: 'Input' },
+      {
+        type: 'select', id: 'shape', label: 'centerline',
+        options: [
+          { value: 'polyline', label: 'polyline (joins)' },
+          { value: 'curve', label: 'curve (fitted sides)' },
+          { value: 'closed', label: 'closed (annulus)' },
+          { value: 'crossing', label: 'self-crossing (refused)' },
+        ],
+        value: 'polyline',
+      },
+      { type: 'slider', id: 'width', label: 'stroke width', min: 4, max: 60, step: 1, value: 22 },
+      {
+        type: 'select', id: 'cap', label: 'cap',
+        options: ['butt', 'round', 'square'],
+        value: 'butt',
+      },
+      {
+        type: 'select', id: 'join', label: 'join',
+        options: ['miter', 'round', 'bevel'],
+        value: 'miter',
+      },
+      { type: 'slider', id: 'miterLimit', label: 'miter limit', min: 1, max: 10, step: 0.1, value: 4 },
+      { type: 'toggle', id: 'blob', label: 'Add a filled blob', value: false },
+      { type: 'group', label: 'Recovery' },
+      {
+        type: 'select', id: 'caps', label: 'cap reading',
+        options: [
+          { value: 'auto', label: 'auto (butt for a flat end)' },
+          { value: 'square', label: 'force square' },
+          { value: 'round', label: 'force round' },
+          { value: 'butt', label: 'force butt' },
+        ],
+        value: 'auto',
+      },
+      { type: 'group', label: 'Overlays' },
+      { type: 'toggle', id: 'outline', label: 'Stroked outline', value: true },
+      { type: 'toggle', id: 'truth', label: 'Original centerline', value: true },
+      { type: 'toggle', id: 'nodes', label: 'Recovered nodes', value: true },
+      { type: 'toggle', id: 'residual', label: 'Residual + reasons', value: true },
+      { type: 'group', label: '' },
+      { type: 'button', id: 'reset', label: 'Reset shape' },
+      { type: 'readout', id: 'info', label: '', value: '' },
+      { type: 'readout', id: 'detail', label: '', value: '' },
+      { type: 'readout', id: 'd', label: '', value: '' },
+    ],
+    onControl,
+  );
+
+  function onControl(id) {
+    if (id === 'shape') {
+      state.kind = panel.get('shape');
+      state.pts = SHAPES[state.kind]();
+      stage.fitTo(bounds());
+    }
+    if (id === 'reset') {
+      state.pts = SHAPES[state.kind]();
+      stage.fitTo(bounds());
+    }
+    if (id === 'blob' || id === 'width') stage.fitTo(bounds());
+    stage.render();
+  }
+
+  function bounds() {
+    const pts = [...state.pts];
+    // The blob is part of the picture when it is switched on — a residual you cannot see
+    // is not much of a demonstration.
+    if (panel && panel.get('blob')) pts.push(vec2(40, 232), vec2(126, 306));
+    const b = boundsOfPoints(pts) || { minX: 0, minY: 0, maxX: 340, maxY: 220 };
+    const w = panel ? panel.get('width') : 22;
+    return { minX: b.minX - w, minY: b.minY - w, maxX: b.maxX + w, maxY: b.maxY + w };
+  }
+
+  const stage = makeStage(canvas, draw);
+  stage.onResize = () => stage.fitTo(bounds());
+
+  const drag = makeDragController(canvas, {
+    getView: () => stage.view,
+    getHandles: () => state.pts,
+    onDrag: (i, world) => {
+      state.pts[i] = vec2(world.x, world.y);
+      stage.render();
+    },
+    onHover: () => stage.render(),
+    radius: 12,
+  });
+
+  // The blob is not a stroke and never will be: it is here so the residual has something
+  // to hold, and so "refused, with a reason" is visible next to "recovered".
+  const BLOB = path([subpath([
+    line(vec2(40, 240), vec2(110, 232)),
+    line(vec2(110, 232), vec2(126, 300)),
+    line(vec2(126, 300), vec2(48, 306)),
+  ], { closed: true })]);
+
+  function draw(ctx, v, dims) {
+    clear(ctx, dims);
+    drawGrid(ctx, v, dims, 25);
+
+    const truth = centerlineOf();
+    const width = panel.get('width');
+    let outline;
+    try {
+      outline = simplify(stroke(truth, {
+        width,
+        cap: panel.get('cap'),
+        join: panel.get('join'),
+        miterLimit: panel.get('miterLimit'),
+      }));
+    } catch (err) {
+      panel.setReadout('info', 'stroke failed: ' + err.message);
+      return;
+    }
+    if (panel.get('blob')) {
+      outline = path([...outline.subpaths, ...BLOB.subpaths], { fillRule: 'nonzero' });
+    }
+
+    const capMode = panel.get('caps');
+    let got;
+    const t0 = performance.now();
+    try {
+      got = unstroke(outline, {
+        widthRange: [width / 4, width * 3],
+        caps: capMode === 'auto' ? undefined : capMode,
+      });
+    } catch (err) {
+      panel.setReadout('info', 'unstroke failed: ' + err.message);
+      return;
+    }
+    const ms = performance.now() - t0;
+
+    if (panel.get('outline')) {
+      drawPath(ctx, v, outline, {
+        fill: palette.primarySoft,
+        stroke: palette.muted,
+        width: 1,
+        fillRule: 'nonzero',
+      });
+    }
+    if (panel.get('residual') && got.residual.subpaths.length) {
+      drawPath(ctx, v, got.residual, {
+        fill: 'rgba(224,64,122,0.18)',
+        stroke: palette.danger,
+        width: 1.5,
+        fillRule: 'nonzero',
+      });
+    }
+
+    for (const s of got.strokes) {
+      drawPath(ctx, v, s.centerline, { stroke: palette.primary, width: 2.5 });
+      if (!panel.get('nodes')) continue;
+      // Node dots: where the recovered centerline's pieces meet — the corners that came
+      // back out of the joins, and the endpoints that came out of the caps.
+      for (const sp of s.centerline.subpaths) {
+        const pts = [];
+        for (const seg of sp.segments) pts.push(seg.p0);
+        if (!sp.closed && sp.segments.length) pts.push(sp.segments[sp.segments.length - 1].p3 ?? sp.segments[sp.segments.length - 1].p1);
+        for (const p of pts) {
+          if (p) drawDot(ctx, v.toScreen(p), { r: 3.5, fill: '#fff', stroke: palette.primary, width: 2 });
+        }
+      }
+    }
+
+    // The original last and dashed, so it reads *through* the recovered line rather than
+    // hiding under it: when recovery is exact you see one blue line with black dashes on
+    // it, and when it is not you see two lines.
+    if (panel.get('truth')) {
+      drawPath(ctx, v, truth, { stroke: palette.ink, width: 1.5, dash: [7, 6] });
+    }
+
+    // Every refusal, annotated on the region it refers to.
+    if (panel.get('residual')) {
+      const seen = new Set();
+      for (const r of got.reasons) {
+        if (seen.has(r.reason)) continue;
+        seen.add(r.reason);
+        const sp = got.residual.subpaths[Math.min(seen.size - 1, got.residual.subpaths.length - 1)];
+        const at = sp && sp.segments.length ? sp.segments[0].p0 : null;
+        if (!at) continue;
+        const s = v.toScreen(at);
+        drawDot(ctx, s, { r: 4, fill: '#fff', stroke: palette.danger, width: 2 });
+        drawText(ctx, r.reason, { x: s.x + 8, y: s.y - 6 }, { color: palette.danger, size: 11 });
+      }
+    }
+
+    drawHandles(ctx, v, state.pts, drag.dragging >= 0 ? drag.dragging : drag.hovered);
+
+    const s = got.strokes[0];
+    panel.setReadout(
+      'info',
+      got.strokes.length === 0
+        ? `no stroke recovered — ${got.reasons.map((r) => r.reason).join(', ') || 'nothing to recover'}`
+        : `${got.strokes.length} stroke${got.strokes.length > 1 ? 's' : ''} · width ${fmt(s.width, 4)} (drawn ${width})`,
+    );
+    panel.setReadout(
+      'detail',
+      s === undefined
+        ? `residual area ${fmt(Math.abs(pathArea(got.residual)), 1)} · ${fmt(ms, 1)} ms`
+        : `caps ${s.caps ?? '—'} · joins ${s.joins}${s.miterLimit === null ? '' : ` (limit ≥ ${fmt(s.miterLimit, 3)})`} · ` +
+          `${s.closed ? 'closed' : 'open'} · re-stroke deviation ${s.deviation.toExponential(1)} · ` +
+          `confidence ${fmt(s.confidence, 3)} · ${fmt(ms, 1)} ms`,
+    );
+    // The recovered `d`, truncated: a fitted centerline can be a dozen cubics and the
+    // panel is not the place to read them all.
+    const d = s === undefined ? '' : serializePath(s.centerline);
+    panel.setReadout('d', d.length > 180 ? `${d.slice(0, 180)}… (${s.centerline.subpaths[0].segments.length} segments)` : d);
+  }
+
+  stage.fitTo(bounds());
+  stage.render();
+</script>

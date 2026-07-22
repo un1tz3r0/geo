@@ -26,6 +26,7 @@ import { pathArea } from '../src/core/area.js';
 import { fillBetween, areaBetween } from '../src/core/between.js';
 import { filletPath, chamferPath } from '../src/core/corner-ops.js';
 import { unfilletPath, findFillets } from '../src/core/unfillet.js';
+import { unstroke, fillRegions } from '../src/core/unstroke.js';
 import { spiroToPath } from '../src/spiro/spiro.js';
 import { pathToSpiro } from '../src/spiro/fit.js';
 import { offsetPath } from '../src/core/offset.js';
@@ -117,6 +118,41 @@ const OPS = {
     return worst;
   },
   'unfillet.acceptedCount': (input, args) => findFillets(parsePath(input), args).filter((f) => f.ok).length,
+  // F11 centerline recovery. Two families, and the distinction is the point of the phase:
+  // `unstroke.*` reads a filled outline as given (so a shape that is not a stroke can be
+  // pinned as *refused*, with its reason), while `unstroke.roundTrip*` strokes the input
+  // first and then inverts it — the observable being how much of the original survives the
+  // round trip. Recovered geometry itself is not portable (a fitted chain's subdivision is
+  // an implementation detail), so what is pinned is deviation, width, and reported styles.
+  'unstroke.strokeCount': (input, args) => unstroke(parsePath(input), args).strokes.length,
+  'unstroke.residualArea': (input, args) => Math.abs(pathArea(unstroke(parsePath(input), args).residual)),
+  'unstroke.reason': (input, args) => unstroke(parsePath(input), args).reasons.map((r) => r.reason)[0] ?? null,
+  'unstroke.regionCount': (input) => fillRegions(parsePath(input)).length,
+  'unstroke.roundTripDeviation': (input, args) => {
+    const original = parsePath(input);
+    const got = unstroke(stroke(original, args), args);
+    if (got.strokes.length !== 1) return null;
+    let worst = 0;
+    for (const pair of [
+      [original, got.strokes[0].centerline],
+      [got.strokes[0].centerline, original],
+    ]) {
+      for (const s of samplePath(pair[0], { count: 100 })) {
+        worst = Math.max(worst, nearestPointToPath(s.point, pair[1]).dist);
+      }
+    }
+    return worst;
+  },
+  'unstroke.roundTripWidth': (input, args) => {
+    const got = unstroke(stroke(parsePath(input), args), args);
+    return got.strokes.length === 1 ? got.strokes[0].width : null;
+  },
+  'unstroke.roundTripStyle': (input, args) => {
+    const got = unstroke(stroke(parsePath(input), args), args);
+    if (got.strokes.length !== 1) return null;
+    const s = got.strokes[0];
+    return `${s.caps ?? 'closed'}/${s.joins}${s.miterLimit === null ? '' : `/${s.miterLimit.toFixed(4)}`}`;
+  },
   // F9 spiro. Conversions are approximate by contract — expectations are shape
   // observables with explicit tolerances (containment probes away from the
   // boundary; round-trip deviation numbers compared against 0 within tol).
