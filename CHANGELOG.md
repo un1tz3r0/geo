@@ -2,7 +2,11 @@
 
 All notable changes to `@geo/paths`. Grouped by Added/Changed/Fixed/Removed.
 
-## 2026-07-21
+Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
+`0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
+are not retro-labelled, because those releases never happened.
+
+## 0.12.0 — 2026-07-21
 
 ### Added
 - **Phase 12 — F11 centerline recovery ("unstroke")** (`src/core/unstroke.js`,

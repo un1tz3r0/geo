@@ -11,7 +11,8 @@ in both directions.
 It is also the **reference implementation** for a larger multi-language geometry library;
 see [`DESIGN.md`](./DESIGN.md) and [`prompts/`](./prompts/) for the why.
 
-> Status: Phases 0–12 done (F0–F11) — 551 tests passing. Booleans read each operand
+> Status: **v0.12.0** — Phases 0–12 done (F0–F11), 551 tests passing. The version
+> tracks the last completed phase (`0.<phase>.0`). Booleans read each operand
 > under its own fill rule, handle shared/tangential/nested/identical degeneracies, and
 > auto-simplify self-intersecting operands. Spiro conversion (`spiroToPath` /
 > `pathToSpiro`) follows FontForge knot semantics with tolerance-based round-trips.
