@@ -20,6 +20,7 @@ import { subpath, path, reverseSubpath, NONZERO } from './path.js';
 import { offsetSubpath } from './offset.js';
 import { add, scale, dist } from './vec2.js';
 import { FLATNESS, EPS_COINCIDENT } from './tolerance.js';
+import { tagOutputPath } from './attributes.js';
 
 const CAPS = ['butt', 'round', 'square'];
 const JOINS = ['miter', 'round', 'bevel'];
@@ -101,5 +102,5 @@ export function stroke(pth, opts = {}) {
     );
     out.push(subpath(segs, { closed: true }));
   }
-  return path(out, { fillRule: NONZERO });
+  return tagOutputPath(path(out, { fillRule: NONZERO }), opts.outAttrs);
 }

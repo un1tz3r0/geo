@@ -42,6 +42,7 @@ import { arcCenter } from './arc.js';
 import { meetExtended } from './corners.js';
 import { dist, dot, cross } from './vec2.js';
 import { EPS, FLATNESS } from './tolerance.js';
+import { originOf } from './attributes.js';
 
 /** Samples used to fit and validate a circle through a curved segment. */
 const FIT_SAMPLES = 11;
@@ -185,7 +186,7 @@ export function findFillets(pth, opts = {}) {
         segIndex: i,
         prevIndex: nb.prev,
         nextIndex: nb.next,
-        hint: metaOf(seg)?.origin,
+        hint: originOf(seg),
       };
 
       // The corner this removal would restore has to be a real corner, whichever kind of

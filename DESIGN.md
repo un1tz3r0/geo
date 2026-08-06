@@ -6,21 +6,30 @@ behind the library. See `prompts/js-path-kernel.md` for the full brief and
 
 ## Purpose & dual role
 
-This is a zero-dependency JavaScript (ES6) 2D path-geometry library. It is both a usable
-toolkit and the **reference implementation** for a larger multi-language effort: its
-algorithms will later be re-expressed in a DSL and transpiled to C++, Python, Rust, etc.
-Every design choice serves that dual role — the code must be correct *and* translatable.
+This is a JavaScript (ES6) 2D path-geometry library. It is both a usable toolkit and the
+**reference implementation** for a larger multi-language effort: its algorithms will later
+be re-expressed in a DSL and transpiled to C++, Python, Rust, etc. Every design choice
+serves that dual role — the code must be correct *and* translatable.
+
+The **kernel is dependency-free**, and a layering test proves it. The one exception is the
+SVG *document* layer (`src/svg/`, F15), which needs a host DOM (jsdom under Node) and
+therefore does not port; it is quarantined behind its own directory and import rules so
+that everything which does port stays clean.
 
 ## Architecture: three layers
 
 ```
 src/core/   — the kernel: pure math on primitives. No I/O, no strings, no rendering.
-src/io/     — parsing/serialization (strings ↔ values): SVG now, spiro later.
-src/raster/ — values → pixel coverage (later phases).
+src/io/     — parsing/serialization (strings ↔ values): SVG path data.
+src/raster/ — values → pixel coverage.
+src/spiro/  — spiro splines ↔ paths.
+src/svg/    — the SVG *document* layer: host DOM, CSS cascade, viewports. Does not port.
 ```
 
-**Rule (enforced by a smoke test):** the kernel imports nothing from `io/` or `raster/`.
-`src/index.js` is the one place that composes the layers for consumers.
+**Rules (enforced by smoke tests):** the kernel imports nothing from `io/` or `raster/`;
+`raster/` and `spiro/` import only `core/` or their own layer; `src/svg/` may import
+`core/`, `io/`, its own layer and the host, and **nothing outside it may import it except
+`src/index.js`**. `src/index.js` is the one place that composes the layers for consumers.
 
 ## Numeric model
 
@@ -57,11 +66,14 @@ divergence between targets as "always a copy".
   The fill rule is carried on the Path (SVG semantics); ops read it by default with a
   per-call override.
 
-### Optional `meta` — advisory provenance (decided 2026-07-21, used from Phase 11)
+### Optional `meta` — untyped provenance (decided 2026-07-21; superseded for the library's own use by F22)
 
-A segment may carry an **optional** `meta` object recording where it came from, e.g.
-`{ origin: 'flatten' | 'offset-fit' | 'fillet' | 'chamfer', … }` plus op-specific fields
-(a fillet arc records its `radius` and the corner it replaced). Rules:
+A segment may carry an **optional** `meta` object recording where it came from. Since F22
+the library's own producers write *typed* `attrs` instead (see "Typed geometry
+attributes"), and `meta` remains as the untyped, free-form channel for callers. Its rules
+are unchanged, plus one now stated explicitly: **it is carried verbatim through a
+transform, never rescaled**, because an untyped number cannot be transformed correctly.
+The historical rules:
 
 - **Structurally a no-op.** No geometric operation may read `meta` to decide geometry.
   Nothing breaks if it is absent — and it is absent on anything parsed from SVG.
@@ -70,9 +82,9 @@ A segment may carry an **optional** `meta` object recording where it came from, 
   Detection must still reach the same answer geometrically on tag-free input; the hint
   changes speed and confidence, never correctness.
 - **Propagation:** `splitAt` / `subsegment` / `reverseSegment` carry it through (the
-  pieces of a fillet arc are still fillet arcs). Producers of *new* geometry set it:
-  `linearizePath` → `'flatten'`, `offsetSegment`'s fitted cubic chains → `'offset-fit'`,
-  the F10 operators → `'fillet'` / `'chamfer'`.
+  pieces of a fillet arc are still fillet arcs). The producers that used to write it —
+  `linearizePath` → `'flatten'`, `offsetSegment`'s fitted chains → `'offset-fit'`, the F10
+  operators → `'fillet'` / `'chamfer'` — now write the same provenance as typed `attrs`.
 - **Dropped** by SVG serialization (no representation) and by the boolean engine and
   `cutPath` (pieces of a boolean result have no meaningful single origin).
 - Equality/comparison in tests ignores `meta`. It is not part of a segment's identity.
@@ -753,12 +765,30 @@ negative shrinks it, whichever way the boundary happens to run. Without it the r
 left-normal convention applies and the two orientations of the same square offset in
 opposite directions — which is the ambiguity the attribute removes.
 
-### Migration
+### `outAttrs` — stamping produced geometry
 
-`meta` is not deleted. It survives as *provenance attributes* of class `invariant`, which
-is where its advisory rule always applied and still holds. The existing producers still
-write untyped `meta`; `LENGTH_META_KEYS` and `transformMeta` stay only until U5 migrates
-them, and are marked legacy in the source.
+Every producer takes `{outAttrs}` and merges it **underneath** its own provenance, so the
+operation's account of what happened always wins on a key collision. It covers geometry
+the operation *creates or alters*, which is why offset tags at the subpath level (to catch
+join arcs and miter tips) and corner treatments tag at the path level (to catch the
+neighbours they trim back), rather than only tagging the obvious new segment.
+
+### Migration (done)
+
+All four producers — `linearizePath`, `offsetSegment`, `filletCorner`, `chamferCorner` —
+now write typed `attrs`, and the one place the library reads its own provenance (the F10
+un-fillet detector's hint) reads them back through `originOf`.
+
+`meta` survives as the untyped, free-form channel, and its contract is now sharper:
+**carried verbatim, never rescaled.** `LENGTH_META_KEYS` and `transformMeta` were deleted
+rather than extended. That list could only guess right for the six key names it happened
+to know and guessed silently wrong for every other producer — which is the concrete case
+for typing, not an incidental cleanup. A caller who wants a value to track the geometry
+declares its covariance; a caller who wants a scratch pad uses `meta`.
+
+The boolean engine strips **both** channels, as it always stripped `meta`: a rechained
+piece may come from either operand or from a stretch they share, so it has no single
+origin. That is stronger than the `DROP` propagation rule, which governs only cutting.
 
 ## SVG document model (Phase 14, F15) — planned
 

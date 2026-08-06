@@ -32,6 +32,9 @@ import { pathToSpiro } from '../src/spiro/fit.js';
 import { offsetPath } from '../src/core/offset.js';
 import { stroke } from '../src/core/stroke.js';
 import { rasterize } from '../src/raster/rasterize.js';
+import { attr, reverseAttributes } from '../src/core/attributes.js';
+import { transformAttribute } from '../src/core/affine.js';
+import { interiorSideOf } from '../src/core/area.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -49,6 +52,18 @@ function corpusBoolean(input, args) {
 // Registry of corpus operations. Each takes (input, args) and returns a comparable value.
 const OPS = {
   'svg.canonical': (input) => serializePath(parsePath(input)),
+  // F22. The covariance table as data: `input` names the type, `args.value` is the value
+  // and `args.matrix` the map. `null` means the map destroyed the value's meaning and the
+  // attribute is dropped rather than guessed. This is the part of F22 the DSL port must
+  // reproduce exactly, so it belongs in the language-neutral corpus rather than only in
+  // the JS tests.
+  'attributes.transform': (input, args) => {
+    const got = transformAttribute(attr(input, args.value), args.matrix);
+    return got === undefined ? null : got.value;
+  },
+  'attributes.reverse': (input, args) =>
+    reverseAttributes({ a: attr(input, args.value) }).a.value,
+  'path.interiorSide': (input) => interiorSideOf(parsePath(input).subpaths[0]),
   'kernel.arcLength': (input) => arcLength(firstSeg(input)),
   'kernel.boundingBox': (input) => boundingBox(firstSeg(input)),
   'path.windingAt': (input, args) => windingAt(parsePath(input), args.q),

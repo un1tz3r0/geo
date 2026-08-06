@@ -1,0 +1,248 @@
+[
+  {
+    "id": "attr-invariant-under-skew",
+    "op": "attributes.transform",
+    "input": "invariant",
+    "args": { "value": "fillet", "matrix": { "a": 1, "b": 0, "c": 0.7, "d": 1, "e": 0, "f": 0 } },
+    "expected": "fillet",
+    "tol": 0
+  },
+  {
+    "id": "attr-length-uniform-scale",
+    "op": "attributes.transform",
+    "input": "length",
+    "args": { "value": 4, "matrix": { "a": 3, "b": 0, "c": 0, "d": 3, "e": 0, "f": 0 } },
+    "expected": 12,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-length-rotation-is-invariant",
+    "op": "attributes.transform",
+    "input": "length",
+    "args": {
+      "value": 4,
+      "matrix": { "a": 0.6, "b": 0.8, "c": -0.8, "d": 0.6, "e": 10, "f": -3 }
+    },
+    "expected": 4,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-length-mirror-stays-positive",
+    "op": "attributes.transform",
+    "input": "length",
+    "args": { "value": 4, "matrix": { "a": -3, "b": 0, "c": 0, "d": 3, "e": 0, "f": 0 } },
+    "expected": 12,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-length-anisotropy-drops",
+    "op": "attributes.transform",
+    "input": "length",
+    "args": { "value": 4, "matrix": { "a": 2, "b": 0, "c": 0, "d": 5, "e": 0, "f": 0 } },
+    "expected": null,
+    "tol": 0
+  },
+  {
+    "id": "attr-length-skew-drops",
+    "op": "attributes.transform",
+    "input": "length",
+    "args": { "value": 4, "matrix": { "a": 1, "b": 0, "c": 0.5, "d": 1, "e": 0, "f": 0 } },
+    "expected": null,
+    "tol": 0
+  },
+  {
+    "id": "attr-area-uniform-scale-squares",
+    "op": "attributes.transform",
+    "input": "area",
+    "args": { "value": 6, "matrix": { "a": 3, "b": 0, "c": 0, "d": 3, "e": 0, "f": 0 } },
+    "expected": 54,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-area-anisotropy-survives",
+    "op": "attributes.transform",
+    "input": "area",
+    "args": { "value": 6, "matrix": { "a": 2, "b": 0, "c": 0, "d": 5, "e": 0, "f": 0 } },
+    "expected": 60,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-area-skew-is-preserved",
+    "op": "attributes.transform",
+    "input": "area",
+    "args": { "value": 6, "matrix": { "a": 1, "b": 0, "c": 0.9, "d": 1, "e": 0, "f": 0 } },
+    "expected": 6,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-area-mirror-is-magnitude",
+    "op": "attributes.transform",
+    "input": "area",
+    "args": { "value": 6, "matrix": { "a": -2, "b": 0, "c": 0, "d": 3, "e": 0, "f": 0 } },
+    "expected": 36,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-angle-similarity-preserves",
+    "op": "attributes.transform",
+    "input": "angle",
+    "args": { "value": 0.5, "matrix": { "a": 7, "b": 0, "c": 0, "d": 7, "e": 0, "f": 0 } },
+    "expected": 0.5,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-angle-mirror-flips-sign",
+    "op": "attributes.transform",
+    "input": "angle",
+    "args": { "value": 0.5, "matrix": { "a": -1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0 } },
+    "expected": -0.5,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-angle-skew-drops",
+    "op": "attributes.transform",
+    "input": "angle",
+    "args": { "value": 0.5, "matrix": { "a": 1, "b": 0.3, "c": 0, "d": 1, "e": 0, "f": 0 } },
+    "expected": null,
+    "tol": 0
+  },
+  {
+    "id": "attr-direction-rotates",
+    "op": "attributes.transform",
+    "input": "direction",
+    "args": { "value": 0, "matrix": { "a": 0, "b": 1, "c": -1, "d": 0, "e": 0, "f": 0 } },
+    "expected": 1.5707963267948966,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-direction-survives-anisotropy",
+    "op": "attributes.transform",
+    "input": "direction",
+    "args": {
+      "value": 0.7853981633974483,
+      "matrix": { "a": 1, "b": 0, "c": 0, "d": 2, "e": 0, "f": 0 }
+    },
+    "expected": 1.1071487177940904,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-point-includes-translation",
+    "op": "attributes.transform",
+    "input": "point",
+    "args": {
+      "value": { "x": 1, "y": 1 },
+      "matrix": { "a": 2, "b": 0, "c": 0, "d": 1, "e": 100, "f": 0 }
+    },
+    "expected": { "x": 102, "y": 1 },
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-vector-ignores-translation",
+    "op": "attributes.transform",
+    "input": "vector",
+    "args": {
+      "value": { "x": 1, "y": 1 },
+      "matrix": { "a": 2, "b": 0, "c": 0, "d": 1, "e": 100, "f": 0 }
+    },
+    "expected": { "x": 2, "y": 1 },
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-normal-uses-inverse-transpose",
+    "op": "attributes.transform",
+    "input": "normal",
+    "args": {
+      "value": { "x": -1, "y": 1 },
+      "matrix": { "a": 2, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0 }
+    },
+    "expected": { "x": -0.4472135954999579, "y": 0.8944271909999159 },
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-side-rotation-keeps",
+    "op": "attributes.transform",
+    "input": "side",
+    "args": {
+      "value": "left",
+      "matrix": { "a": 0.6, "b": 0.8, "c": -0.8, "d": 0.6, "e": 0, "f": 0 }
+    },
+    "expected": "left",
+    "tol": 0
+  },
+  {
+    "id": "attr-side-mirror-x-flips",
+    "op": "attributes.transform",
+    "input": "side",
+    "args": { "value": "left", "matrix": { "a": -1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0 } },
+    "expected": "right",
+    "tol": 0
+  },
+  {
+    "id": "attr-side-mirror-y-flips",
+    "op": "attributes.transform",
+    "input": "side",
+    "args": { "value": "left", "matrix": { "a": 1, "b": 0, "c": 0, "d": -1, "e": 0, "f": 0 } },
+    "expected": "right",
+    "tol": 0
+  },
+  {
+    "id": "attr-side-double-mirror-is-rotation",
+    "op": "attributes.transform",
+    "input": "side",
+    "args": { "value": "left", "matrix": { "a": -1, "b": 0, "c": 0, "d": -1, "e": 0, "f": 0 } },
+    "expected": "left",
+    "tol": 0
+  },
+  {
+    "id": "attr-reverse-side-flips",
+    "op": "attributes.reverse",
+    "input": "side",
+    "args": { "value": "left" },
+    "expected": "right",
+    "tol": 0
+  },
+  {
+    "id": "attr-reverse-direction-turns-around",
+    "op": "attributes.reverse",
+    "input": "direction",
+    "args": { "value": 0 },
+    "expected": 3.141592653589793,
+    "tol": 1e-9
+  },
+  {
+    "id": "attr-reverse-length-unchanged",
+    "op": "attributes.reverse",
+    "input": "length",
+    "args": { "value": 4 },
+    "expected": 4,
+    "tol": 1e-9
+  },
+  {
+    "id": "interior-side-ccw-square-is-left",
+    "op": "path.interiorSide",
+    "input": "M0 0 L10 0 L10 10 L0 10 Z",
+    "expected": "left",
+    "tol": 0
+  },
+  {
+    "id": "interior-side-cw-square-is-right",
+    "op": "path.interiorSide",
+    "input": "M0 0 L0 10 L10 10 L10 0 Z",
+    "expected": "right",
+    "tol": 0
+  },
+  {
+    "id": "interior-side-open-path-is-unknown",
+    "op": "path.interiorSide",
+    "input": "M0 0 L10 0 L10 10",
+    "expected": null,
+    "tol": 0
+  },
+  {
+    "id": "interior-side-ccw-circle-is-left",
+    "op": "path.interiorSide",
+    "input": "M0 5 A5 5 0 0 1 10 5 A5 5 0 0 1 0 5 Z",
+    "expected": "left",
+    "tol": 0
+  }
+]

@@ -115,7 +115,7 @@ export { samplePath, nodeNormals, pathLength, pointAtLength } from './core/sampl
 // They are deliberately not hoisted to the top level — `length`, `point`, `normal` and
 // `area` would all collide with existing exports or with the SVG layer's length parser.
 export * as Attr from './core/attributes.js';
-export { attr, withAttrs, attrsOf, valuesOf, isAttr } from './core/attributes.js';
+export { attr, withAttrs, attrsOf, valuesOf, isAttr, originOf } from './core/attributes.js';
 
 // --- affine transforms (F14) ---
 // `Affine` namespace (Affine.compose, Affine.invert, …) plus top-level essentials.

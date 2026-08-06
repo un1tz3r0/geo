@@ -44,6 +44,7 @@ import { containsPoint, windingAt } from './winding.js';
 import { nearestPointToPath } from './nearest.js';
 import { cutPath, cutSelfPath, pathSelfIntersects } from './cut.js';
 import { vec2, dot, dist } from './vec2.js';
+import { tagOutputPath } from './attributes.js';
 
 // A piece midpoint within this distance of the other boundary is a shared
 // (coincident) edge — cut pieces either lie fully on the other boundary or, being
@@ -139,12 +140,20 @@ function action(side, kind, op) {
   return 'reverse'; // xor
 }
 
-// Drop advisory provenance from every segment of a list of subpaths.
+// Drop provenance from every segment of a list of subpaths. A rechained boolean piece
+// has no single origin — it may be part of one input, part of the other, or a stretch
+// they share — so both the advisory `meta` channel and the typed `attrs` go. This is
+// stronger than the `DROP` propagation rule, which only governs *cutting*: here the
+// output segments are re-assembled into shapes that did not exist in either input.
 function stripMeta(subpaths) {
   return subpaths.map((sp) =>
-    sp.segments.some((seg) => seg.meta !== undefined)
+    sp.segments.some((seg) => seg.meta !== undefined || seg.attrs !== undefined)
       ? subpath(
-          sp.segments.map((seg) => withMeta(seg, undefined)),
+          sp.segments.map((seg) => {
+            const bare = withMeta(seg, undefined);
+            delete bare.attrs;
+            return bare;
+          }),
           { closed: sp.closed },
         )
       : sp,
@@ -215,7 +224,7 @@ function rechain(pieces) {
  * @param {'union'|'intersect'|'difference'|'xor'} op  difference = a − b
  * @returns {object} Path
  */
-export function booleanPath(a, b, op) {
+export function booleanPath(a, b, op, opts = {}) {
   if (!OPS.includes(op)) {
     throw new TypeError(`booleanPath: op must be one of ${OPS.join(', ')}`);
   }
@@ -242,7 +251,7 @@ export function booleanPath(a, b, op) {
   };
   collect(cutPath(A, B), B, 'A');
   collect(cutPath(B, A), A, 'B');
-  return path(stripMeta(rechain(pieces)), { fillRule: NONZERO });
+  return tagOutputPath(path(stripMeta(rechain(pieces)), { fillRule: NONZERO }), opts.outAttrs);
 }
 
 // Side-sample offset for a piece: far enough to step over a coincident partner
@@ -301,10 +310,10 @@ function simplifyClosed(closed) {
 }
 
 /** A ∪ B. */
-export const union = (a, b) => booleanPath(a, b, 'union');
+export const union = (a, b, opts) => booleanPath(a, b, 'union', opts);
 /** A ∩ B. */
-export const intersection = (a, b) => booleanPath(a, b, 'intersect');
+export const intersection = (a, b, opts) => booleanPath(a, b, 'intersect', opts);
 /** A − B. */
-export const difference = (a, b) => booleanPath(a, b, 'difference');
+export const difference = (a, b, opts) => booleanPath(a, b, 'difference', opts);
 /** (A − B) ∪ (B − A). */
-export const xor = (a, b) => booleanPath(a, b, 'xor');
+export const xor = (a, b, opts) => booleanPath(a, b, 'xor', opts);

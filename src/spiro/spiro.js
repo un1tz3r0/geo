@@ -12,6 +12,7 @@ import { line, cubic } from '../core/segment.js';
 import { vec2 } from '../core/vec2.js';
 import { subpath, path, NONZERO } from '../core/path.js';
 import { setupPath, solveSpiro, integrateSpiro, segmentBend } from './solve.js';
+import { tagOutputPath } from '../core/attributes.js';
 
 // Long names (public) and FF letter codes (also accepted) → internal code.
 const TYPE_CODES = {
@@ -168,5 +169,5 @@ export function spiroToPath(contours, opts = {}) {
     }
     if (state.out.length) subs.push(subpath(state.out, { closed }));
   }
-  return path(subs, { fillRule: opts.fillRule ?? NONZERO });
+  return tagOutputPath(path(subs, { fillRule: opts.fillRule ?? NONZERO }), opts.outAttrs);
 }

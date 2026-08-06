@@ -8,7 +8,8 @@
 // mark is advisory — detection must still reach the same answer on unmarked input (see
 // DESIGN, "Value types").
 
-import { line, flatten, withMeta } from './segment.js';
+import { line, flatten } from './segment.js';
+import { withAttrs, invariant, length as lengthAttr, tagOutputAll } from './attributes.js';
 import { subpath, path } from './path.js';
 import { FLATNESS } from './tolerance.js';
 
@@ -23,16 +24,21 @@ import { FLATNESS } from './tolerance.js';
  * @param {object} pth  Path
  * @param {number} [tolerance=FLATNESS]
  * @returns {object} Path whose every segment is a line carrying
- *   `meta = {origin:'flatten', of: <original type>, tolerance}`
+ *   `attrs = {origin:'flatten', of: <original type>, tolerance}` (typed, F22)
  */
-export function linearizePath(pth, tolerance = FLATNESS) {
+export function linearizePath(pth, tolerance = FLATNESS, opts = {}) {
   const subpaths = pth.subpaths.map((sp) => {
     const segments = [];
     for (const seg of sp.segments) {
       const pts = flatten(seg, tolerance);
-      const meta = { origin: 'flatten', of: seg.type, tolerance };
+      const attrs = {
+        ...(opts.outAttrs ?? {}),
+        origin: invariant('flatten'),
+        of: invariant(seg.type),
+        tolerance: lengthAttr(tolerance),
+      };
       for (let i = 0; i + 1 < pts.length; i++) {
-        segments.push(withMeta(line(pts[i], pts[i + 1]), meta));
+        segments.push(withAttrs(line(pts[i], pts[i + 1]), attrs));
       }
     }
     return subpath(segments, { closed: sp.closed });

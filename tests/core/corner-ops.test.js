@@ -1,3 +1,4 @@
+import { originOf, attrsOf } from '../../src/core/attributes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePath } from '../../src/io/svg.js';
@@ -53,8 +54,8 @@ test('filletPath: every emitted arc is marked and carries its radius', () => {
   const rounded = filletPath(parsePath(SQUARE), { radius: 1.5 });
   for (const seg of rounded.subpaths[0].segments) {
     if (seg.type !== 'arc') continue;
-    assert.equal(metaOf(seg).origin, 'fillet');
-    assert.equal(metaOf(seg).radius, 1.5);
+    assert.equal(originOf(seg), 'fillet');
+    assert.equal(attrsOf(seg).radius.value, 1.5);
   }
 });
 
@@ -169,7 +170,7 @@ test('chamferCorner: distance, distances and radius specs', () => {
   assert.equal(equal.ok, true, equal.reason);
   assert.ok(Math.hypot(startPoint(equal.line).x - 8, startPoint(equal.line).y) < 1e-9);
   assert.ok(Math.hypot(endPoint(equal.line).x - 10, endPoint(equal.line).y - 2) < 1e-9);
-  assert.equal(metaOf(equal.line).origin, 'chamfer');
+  assert.equal(originOf(equal.line), 'chamfer');
 
   // Setbacks are arc lengths, resolved by the kernel's iterative inverse — exact to its
   // convergence tolerance rather than bit-exact.

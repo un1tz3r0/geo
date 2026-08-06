@@ -226,7 +226,7 @@ test('public API exposes the F10 kernel groundwork (Phase 11, H1)', () => {
   const want = pointAt(c, 1.5);
   assert.ok(Math.hypot(extended.p3.x - want.x, extended.p3.y - want.y) < 1e-9);
   const flat = linearizePath(parsePath('M0 0 C2 4 6 4 8 0'), 0.1);
-  assert.equal(metaOf(flat.subpaths[0].segments[0]).origin, 'flatten');
+  assert.equal(api.originOf(flat.subpaths[0].segments[0]), 'flatten');
 });
 
 test('public API exposes corner enumeration (Phase 11, H2)', () => {

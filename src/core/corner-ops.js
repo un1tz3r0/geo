@@ -19,6 +19,7 @@
 import { subsegment, arcLength, arcLengthTo, tAtLength, pointAt, line, startPoint, endPoint, withMeta } from './segment.js';
 import { subpath, path } from './path.js';
 import { pathSelfIntersects } from './cut.js';
+import { withAttrs, invariant, length as lengthAttr, tagOutputPath } from './attributes.js';
 import { pathCorners } from './corners.js';
 import { filletCorner, DEFAULT_MIN_ANGLE } from './fillet.js';
 import { EPS_COINCIDENT } from './tolerance.js';
@@ -60,9 +61,10 @@ export function chamferCorner(a, b, spec, opts = {}) {
       ok: true,
       a: res.a,
       b: res.b,
-      line: withMeta(line(endPoint(res.a), startPoint(res.b)), {
-        origin: 'chamfer',
-        radius: spec.radius,
+      line: withAttrs(line(endPoint(res.a), startPoint(res.b)), {
+        ...(opts.outAttrs ?? {}),
+        origin: invariant('chamfer'),
+        radius: lengthAttr(spec.radius),
       }),
       ta: res.ta,
       tb: res.tb,
@@ -107,7 +109,12 @@ export function chamferCorner(a, b, spec, opts = {}) {
     ok: true,
     a: subsegment(a, 0, ta),
     b: subsegment(b, tb, 1),
-    line: withMeta(line(pa, pb), { origin: 'chamfer', distances: [dA, dB] }),
+    line: withAttrs(line(pa, pb), {
+      ...(opts.outAttrs ?? {}),
+      origin: invariant('chamfer'),
+      distanceA: lengthAttr(dA),
+      distanceB: lengthAttr(dB),
+    }),
     ta,
     tb,
     setbackA: dA,
@@ -410,7 +417,10 @@ function verified(kind, pth, opts, spec) {
  * @returns {object} Path
  */
 export function filletPath(pth, opts = {}) {
-  return verified('fillet', pth, opts, opts.radius).result;
+  // Tagged at the path level: a corner treatment does not only create the arc, it also
+  // *alters* the two neighbours it trims back, and `outAttrs` covers both per its
+  // contract ("geometry you create or alter").
+  return tagOutputPath(verified('fillet', pth, opts, opts.radius).result, opts.outAttrs);
 }
 
 /**
@@ -423,5 +433,8 @@ export function filletPath(pth, opts = {}) {
  * @returns {object} Path
  */
 export function chamferPath(pth, opts = {}) {
-  return verified('chamfer', pth, opts, opts.chamfer ?? opts.distance).result;
+  return tagOutputPath(
+    verified('chamfer', pth, opts, opts.chamfer ?? opts.distance).result,
+    opts.outAttrs,
+  );
 }

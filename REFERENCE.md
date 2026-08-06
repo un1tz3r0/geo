@@ -62,21 +62,23 @@ Constructors (arcs are kept as true arcs, never flattened):
   arc to a sweep of 2π or more throws `RangeError` — SVG's endpoint parameterization
   cannot express it.
 - `withMeta(seg, meta) → segment` / `metaOf(seg) → meta | undefined` — the optional,
-  **advisory** provenance tag (`{origin: 'flatten' | 'offset-fit' | 'fillet' |
-  'chamfer', …}`). No geometric operation reads it to decide geometry. `splitAt`,
-  `subsegment` and `reverseSegment` carry it through; `cutPath` keeps it (splitting is
-  the same geometry); the boolean engine strips it; SVG I/O has nowhere to put it.
-- `linearizePath(path, tolerance?) → Path` — every segment replaced by a polyline marked
-  `{origin:'flatten', of, tolerance}`. `offsetSegment`'s *fitted* chains are marked
-  `{origin:'offset-fit', …}`; its exact line/circular-arc offsets are deliberately not.
+  **untyped** provenance channel. No geometric operation reads it to decide geometry.
+  `splitAt`, `subsegment` and `reverseSegment` carry it through; `cutPath` keeps it
+  (splitting is the same geometry); the boolean engine strips it; SVG I/O has nowhere to
+  put it; a transform carries it **verbatim, never rescaled**. The library's own producers
+  write typed `attrs` instead — see "Typed geometry attributes (F22)".
+- `linearizePath(path, tolerance?, {outAttrs}?) → Path` — every segment replaced by a
+  polyline carrying `origin:'flatten'` plus `of` and a typed `tolerance` length.
+  `offsetSegment`'s *fitted* chains carry `origin:'offset-fit'`; its exact line and
+  circular-arc offsets are deliberately unmarked, which is how the F10 detectors tell an
+  approximation from designed geometry.
 
 ## Corners (F10)
 
 - `pathCorners(path, opts?) → [{subpathIndex, inIndex, outIndex, point, tangentIn,
   tangentOut, normal, turn, interiorAngle, convex, smooth, cusp}]` — every junction
-  between two consecutive boundary segments, seam and implicit closing chord included;
-  the free ends of an open subpath are not corners. `inIndex`/`outIndex` address
-  `boundarySegments(subpath)`. `turn` is the signed angle from the incoming to the
+  between two consecutive segments, the seam and the closing segment included; the free
+  ends of an open subpath are not corners. `inIndex`/`outIndex` index `subpath.segments`. `turn` is the signed angle from the incoming to the
   outgoing tangent in (−π, π] (positive = left, 0 = tangent-continuous, ±π = cusp);
   `interiorAngle` = π − |turn| is the included angle a minimum-angle gate wants.
   `convex` is relative to the subpath's own orientation (so it does not flip when the
@@ -208,9 +210,28 @@ transform. Constructors are namespaced (`Attr.length(4)`) because `length`, `poi
   `vector` linear part · `normal` inverse transpose · `side` flips under a mirror.
 - `propagate ∈ {Attr.CONSTANT, Attr.DROP}` — survival through a cut or rechain, a separate
   axis from covariance. `propagateThroughCut(attrs)` applies it.
+- `tagOutput(obj, outAttrs)` / `tagOutputAll(segs, …)` / `tagOutputPath(path, …)` — merge
+  caller attributes **underneath** an object's own, so an operation's provenance always
+  wins on a key collision.
+- **`{outAttrs}` is accepted by every producer**: `linearizePath(p, tol, {outAttrs})`,
+  `offsetPath`, `stroke`, `filletPath`, `chamferPath`, `cutPath(a, b, {outAttrs})`,
+  `booleanPath`/`union`/`intersection`/`difference`/`xor`, `transformPath`, `spiroToPath`.
+  It stamps every segment the operation creates *or alters* — including offset join
+  segments and the neighbours a corner treatment trims back. Entries must be typed
+  attributes; a bare value throws.
+- `reverseAttributes(attrs)` — re-express for reversed travel: `side` swaps and
+  `direction` turns by π. Applied automatically by `reverseSegment`/`reverseSubpath`.
+  Nothing else changes, deliberately: a stored `normal` or `vector` may or may not be
+  travel-relative and this cannot know which.
+- `originOf(obj) → string | undefined` — the conventional `origin` provenance value.
 - `transformAttribute(a, m, cls?) → attr | undefined` — `undefined` means the map destroyed
   the value's meaning. `transformAttributes(attrs, m, cls?) → {attrs, dropped[]}`.
   `transformSegment`/`transformSubpath`/`transformPath` apply these automatically.
+
+**`meta` vs `attrs`.** `meta` (`withMeta`/`metaOf`) is the untyped, free-form channel: it
+follows the same routes but is **carried verbatim and never rescaled**, because an untyped
+number cannot be transformed correctly. That is the whole thesis of F22. Use a typed
+attribute for anything that must track the geometry.
 
 ### Interior side (resolves D-B)
 

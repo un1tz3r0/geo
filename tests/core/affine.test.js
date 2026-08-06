@@ -1,3 +1,4 @@
+import * as Attr from '../../src/core/attributes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../../src/core/affine.js';
@@ -207,36 +208,43 @@ test('a singular transform is refused rather than collapsing segment types', () 
   assert.throws(() => A.transformPath(parsePath('M0 0 L10 5'), A.scaling(1, 0)), RangeError);
 });
 
-// --- meta policy -------------------------------------------------------------------------
+// --- provenance channels under transform -------------------------------------------------
+//
+// Since F22 there are two: untyped `meta`, carried verbatim, and typed `attrs`, which
+// know their own covariance. The old behaviour — a hardcoded list of six "length-ish"
+// meta key names that got rescaled — was removed rather than extended: it guessed right
+// only for the names it knew and silently wrong for every other producer.
 
-test('length-valued meta scales under a similarity', () => {
+test('untyped meta is carried verbatim, never rescaled', () => {
   const seg = withMeta(line(vec2(0, 0), vec2(1, 0)), { origin: 'fillet', radius: 2, of: 'line' });
   const got = A.transformSegment(seg, A.composeAll([A.rotation(1), A.scaling(3)]));
-  assert.equal(got.meta.radius, 6);
-  assert.equal(got.meta.origin, 'fillet', 'non-length fields pass through');
+  assert.equal(got.meta.radius, 2, 'an untyped number cannot be transformed correctly');
+  assert.equal(got.meta.origin, 'fillet');
   assert.equal(got.meta.of, 'line');
-  assert.equal('lengthsDropped' in got.meta, false);
+  // …and it is not dropped under anisotropy either, because it never claimed to be a length
+  assert.equal(A.transformSegment(seg, A.scaling(2, 5)).meta.radius, 2);
 });
 
-test('array-valued lengths scale element-wise', () => {
-  const seg = withMeta(line(vec2(0, 0), vec2(1, 0)), { origin: 'chamfer', distances: [2, 4] });
-  const got = A.transformSegment(seg, A.scaling(2.5));
-  assert.deepEqual(got.meta.distances, [5, 10]);
+test('the typed channel is what tracks the geometry', () => {
+  const seg = Attr.withAttrs(line(vec2(0, 0), vec2(1, 0)), {
+    origin: Attr.invariant('fillet'),
+    radius: Attr.length(2),
+  });
+  assert.equal(A.transformSegment(seg, A.scaling(3)).attrs.radius.value, 6);
+  assert.equal('radius' in A.transformSegment(seg, A.scaling(2, 5)).attrs, false);
+  assert.equal(A.transformSegment(seg, A.scaling(2, 5)).attrs.origin.value, 'fillet');
 });
 
-test('length-valued meta is dropped, not guessed, under anisotropy', () => {
-  const seg = withMeta(line(vec2(0, 0), vec2(1, 0)), { origin: 'offset-fit', d: 3, of: 'cubic' });
-  const got = A.transformSegment(seg, A.scaling(2, 5));
-  assert.equal('d' in got.meta, false, 'no scalar offset distance is correct here');
-  assert.equal(got.meta.lengthsDropped, 'non-similarity transform');
-  assert.equal(got.meta.origin, 'offset-fit');
-  assert.equal(got.meta.of, 'cubic');
-});
-
-test('meta mode can be forced', () => {
-  const seg = withMeta(line(vec2(0, 0), vec2(1, 0)), { origin: 'fillet', radius: 2 });
-  assert.equal(A.transformSegment(seg, A.scaling(2, 5), { meta: 'keep' }).meta.radius, 2);
-  assert.equal(A.transformSegment(seg, A.scaling(3), { meta: 'drop' }).meta, undefined);
+test('meta mode governs both channels', () => {
+  const seg = Attr.withAttrs(withMeta(line(vec2(0, 0), vec2(1, 0)), { origin: 'fillet' }), {
+    radius: Attr.length(2),
+  });
+  const kept = A.transformSegment(seg, A.scaling(2, 5), { meta: 'keep' });
+  assert.equal(kept.attrs.radius.value, 2, 'keep bypasses the covariance rules');
+  assert.equal(kept.meta.origin, 'fillet');
+  const dropped = A.transformSegment(seg, A.scaling(3), { meta: 'drop' });
+  assert.equal(dropped.meta, undefined);
+  assert.equal(dropped.attrs, undefined);
 });
 
 test('segments without meta stay without meta', () => {

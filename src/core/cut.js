@@ -10,6 +10,7 @@
 import { splitAt, boundingBox, CUBIC } from './segment.js';
 import { intersectSegments } from './intersections.js';
 import { subpath, path } from './path.js';
+import { tagOutputAll } from './attributes.js';
 import { EPS, EPS_PARAM } from './tolerance.js';
 
 // Ascending interior split parameters of seg against a set of other segments:
@@ -57,14 +58,14 @@ export function splitSegmentAt(seg, params) {
  * @param {object} b  Cutting path
  * @returns {object} Path
  */
-export function cutPath(a, b) {
+export function cutPath(a, b, opts = {}) {
   const cutters = [];
   for (const sp of b.subpaths) cutters.push(...sp.segments);
   const outSubpaths = [];
   for (const sp of a.subpaths) {
     const out = [];
     for (const seg of sp.segments) {
-      out.push(...splitSegmentAt(seg, cutParams(seg, cutters)));
+      out.push(...tagOutputAll(splitSegmentAt(seg, cutParams(seg, cutters)), opts.outAttrs));
     }
     outSubpaths.push(subpath(out, { closed: sp.closed }));
   }

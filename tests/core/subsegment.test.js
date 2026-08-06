@@ -1,3 +1,5 @@
+import { originOf, attrsOf, withAttrs, invariant } from '../../src/core/attributes.js';
+import { transformPath, scaling } from '../../src/core/affine.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vec2 } from '../../src/core/vec2.js';
@@ -170,19 +172,55 @@ test('meta: is advisory — geometry operations ignore it entirely', () => {
   );
 });
 
-test('meta: SVG I/O drops it, cutPath keeps it, the boolean engine strips it', () => {
-  const tagged = withMeta(line(vec2(0, 0), vec2(10, 0)), { origin: 'flatten' });
+// Both provenance channels follow the same routes; they differ only in whether the
+// values know how to transform. `meta` is untyped and rides along verbatim; `attrs`
+// carry a covariance class. Neither survives SVG serialization or boolean rechaining.
+
+test('attrs: SVG I/O drops them, cutPath keeps them, the boolean engine strips them', () => {
+  const tagged = withAttrs(line(vec2(0, 0), vec2(10, 0)), { origin: invariant('flatten') });
   const pth = { subpaths: [{ segments: [tagged], closed: false }], fillRule: 'nonzero' };
 
-  // Round-tripping through SVG has nowhere to put it.
-  assert.equal(metaOf(parsePath(serializePath(pth)).subpaths[0].segments[0]), undefined);
+  // Round-tripping through SVG has nowhere to put them.
+  assert.equal(originOf(parsePath(serializePath(pth)).subpaths[0].segments[0]), undefined);
 
   // cutPath is splitAt: the pieces are the same geometry, so provenance survives.
   const cut = cutPath(pth, parsePath('M5 -5 L5 5'));
-  assert.ok(cut.subpaths[0].segments.every((s) => metaOf(s).origin === 'flatten'));
+  assert.ok(cut.subpaths[0].segments.length > 1, 'the cut actually split something');
+  assert.ok(cut.subpaths[0].segments.every((s) => originOf(s) === 'flatten'));
 
   // The boolean engine interleaves and reverses pieces from both operands — no single
   // origin survives that, so it is stripped.
+  const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const marked = {
+    ...square,
+    subpaths: square.subpaths.map((sp) => ({
+      ...sp,
+      segments: sp.segments.map((s) => withAttrs(s, { origin: invariant('flatten') })),
+    })),
+  };
+  const result = union(marked, parsePath('M5 5 L15 5 L15 15 L5 15 Z'));
+  for (const sp of result.subpaths) {
+    for (const seg of sp.segments) {
+      assert.equal(originOf(seg), undefined);
+      assert.equal(seg.attrs, undefined);
+    }
+  }
+});
+
+test('meta: the untyped channel follows the same routes, carried verbatim', () => {
+  const tagged = withMeta(line(vec2(0, 0), vec2(10, 0)), { origin: 'flatten', radius: 3 });
+  const pth = { subpaths: [{ segments: [tagged], closed: false }], fillRule: 'nonzero' };
+
+  assert.equal(metaOf(parsePath(serializePath(pth)).subpaths[0].segments[0]), undefined);
+
+  const cut = cutPath(pth, parsePath('M5 -5 L5 5'));
+  assert.ok(cut.subpaths[0].segments.every((s) => metaOf(s).origin === 'flatten'));
+
+  // Untyped means untransformable: `meta` is carried through a transform unchanged,
+  // never rescaled. A caller who wants covariance uses a typed attribute instead.
+  const scaled = transformPath(pth, scaling(3));
+  assert.equal(metaOf(scaled.subpaths[0].segments[0]).radius, 3, 'not rescaled — untyped');
+
   const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
   const marked = {
     ...square,
@@ -203,22 +241,22 @@ test('linearizePath: marks its output and stays within tolerance', () => {
   assert.ok(flat.subpaths[0].segments.length > 4, 'the curve became several lines');
   for (const seg of flat.subpaths[0].segments) {
     assert.equal(seg.type, 'line');
-    assert.equal(metaOf(seg).origin, 'flatten');
-    assert.equal(metaOf(seg).tolerance, 0.05);
+    assert.equal(originOf(seg), 'flatten');
+    assert.equal(attrsOf(seg).tolerance.value, 0.05);
   }
   assert.equal(flat.subpaths[0].closed, true, 'closed flag preserved');
   assert.equal(flat.fillRule, curved.fillRule);
-  assert.ok(metaOf(flat.subpaths[0].segments[0]).of === 'cubic', 'records what it replaced');
+  assert.ok(attrsOf(flat.subpaths[0].segments[0]).of.value === 'cubic', 'records what it replaced');
 });
 
 test('offsetSegment: fitted chains are marked, exact offsets are not', () => {
   // A cubic has no exact offset — the chain is a fit and says so.
   const fitted = offsetSegment(SEGS.cubic, 2);
   assert.ok(fitted.length >= 1);
-  for (const piece of fitted) assert.equal(metaOf(piece).origin, 'offset-fit');
+  for (const piece of fitted) assert.equal(originOf(piece), 'offset-fit');
 
   // Lines and circular arcs offset exactly, and must stay unmarked: `origin` means
   // "this is an approximation".
-  assert.equal(metaOf(offsetSegment(SEGS.line, 2)[0]), undefined);
-  assert.equal(metaOf(offsetSegment(SEGS.arc, 2)[0]), undefined);
+  assert.equal(originOf(offsetSegment(SEGS.line, 2)[0]), undefined);
+  assert.equal(originOf(offsetSegment(SEGS.arc, 2)[0]), undefined);
 });

@@ -39,10 +39,27 @@ are not retro-labelled, because those releases never happened.
     `offsetPath(p, d, {outward: true})` — positive `d` grows the shape and negative
     shrinks it whichever way the boundary runs. Without it the two orientations of the
     same square offset in opposite directions.
-  - 653 tests passing.
-- `meta` is unchanged and not deprecated: it survives as provenance attributes of class
-  `invariant`. `LENGTH_META_KEYS` and `transformMeta` are marked legacy in the source and
-  removed when the producers migrate (U5).
+  - **`{outAttrs}` on every producer** (U4) — `linearizePath`, `offsetPath`, `stroke`,
+    `filletPath`, `chamferPath`, `cutPath`, the booleans, `transformPath`, `spiroToPath`.
+    Merged *underneath* the operation's own provenance, so what actually happened always
+    wins on a key collision. It covers geometry an operation creates **or alters**, which
+    is why offset tags at the subpath level (catching join arcs and miter tips) and corner
+    treatments tag at the path level (catching the neighbours they trim back).
+  - **Producers migrated** (U5): `linearizePath`, `offsetSegment`, `filletCorner` and
+    `chamferCorner` write typed `attrs`; the F10 un-fillet detector reads them back via
+    `originOf`. `reverseSegment`/`reverseSubpath` re-express `side` and `direction`
+    attributes for reversed travel.
+  - **Corpus `attributes.json`** (U6) — 29 cases encoding the covariance table as
+    language-neutral data. This is the part of F22 the DSL port must reproduce exactly,
+    so it belongs in the conformance suite rather than only in the JS tests.
+  - 687 tests passing.
+### Removed
+- **`LENGTH_META_KEYS` and `transformMeta`** (U2b). The hardcoded list of six "length-ish"
+  `meta` key names could only guess right for the names it knew and guessed silently wrong
+  for every other producer — which is the concrete argument for typing, not an incidental
+  cleanup. `meta` is not deprecated: it remains the untyped, free-form channel, with its
+  contract now sharpened to **carried verbatim, never rescaled**. Callers who want a value
+  to track the geometry declare its covariance with a typed attribute.
 
 ### Changed
 - **F21 — the closing segment is explicit.** A closed subpath's segments now form the

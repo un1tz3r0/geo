@@ -1,3 +1,4 @@
+import { originOf, attrsOf } from '../../src/core/attributes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vec2 } from '../../src/core/vec2.js';
@@ -88,8 +89,9 @@ test('filletCorner: right-angle line/line is exact', () => {
   assert.ok(dist(endPoint(res.a), vec2(8, 0)) < 1e-12, 'trim point on a');
   assert.ok(dist(startPoint(res.b), vec2(10, 2)) < 1e-12, 'trim point on b');
   assert.ok(dist(res.center, vec2(8, 2)) < 1e-12, 'centre');
-  assert.equal(metaOf(res.arc).origin, 'fillet');
-  assert.equal(metaOf(res.arc).radius, 2);
+  assert.equal(originOf(res.arc), 'fillet');
+  assert.equal(attrsOf(res.arc).radius.value, 2);
+  assert.equal(attrsOf(res.arc).radius.type, 'length', 'typed, so a transform rescales it');
 });
 
 test('filletCorner: every neighbour-type pair produces a tangent arc', () => {

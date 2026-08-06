@@ -42,6 +42,7 @@ import { boundingBox } from './segment.js';
 import { arcLength, arcLengthTo } from './segment.js';
 import { cross, dot, dist } from './vec2.js';
 import { EPS, EPS_PARAM, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
+import { withAttrs, invariant, length as lengthAttr } from './attributes.js';
 
 const NEWTON_ITERS = 24;
 
@@ -215,9 +216,10 @@ export function filletCorner(a, b, radius, opts = {}) {
 
   // The fillet arc bends the way the corner turns. Its sweep is π − interiorAngle < π,
   // so it is never the large arc.
-  const filletArc = withMeta(arc(pa, pb, radius, radius, 0, false, turn > 0), {
-    origin: 'fillet',
-    radius,
+  const filletArc = withAttrs(arc(pa, pb, radius, radius, 0, false, turn > 0), {
+    ...(opts.outAttrs ?? {}),
+    origin: invariant('fillet'),
+    radius: lengthAttr(radius),
   });
 
   return {

@@ -481,7 +481,7 @@ declaring `closed: true` over three sides of a square — exactly the latent inc
 `validatePath` now catches. The corpus needed **no change**, because it encodes `d`
 strings and observables rather than the internal value model.
 
-## Phase 13.6 — F22 typed geometry attributes (U1–U3 ✅, U4–U6 open)
+## Phase 13.6 — F22 typed geometry attributes ✅
 Change **C**: an explicitly *typed*, arbitrarily *named* attribute system on geometry
 components, in the spirit of Blender's attribute domains and USD primvars. Additive and
 non-breaking, so it lands on main; it also de-risks change **B** by showing empirically
@@ -501,7 +501,7 @@ how much vertex-domain data real operations need. Items **U1–U6**.
       go with the U5 migration. Two results the typing gets right for free: an *area*
       needs no similarity (×|det| under any affine, unlike a length), and a *side* flips
       under a mirror
-- [ ] U2b: retire `LENGTH_META_KEYS` from `affine.js` — the hardcoded six-string closed
+- [x] U2b: **deleted** `LENGTH_META_KEYS` and `transformMeta` from `affine.js` — the closed
       world becomes a lookup on the declared type, and user-defined attributes get the
       same treatment for free. The F14 anisotropy policy (drop rather than guess) stays,
       now as a property of the `length` class + tests
@@ -510,15 +510,17 @@ how much vertex-domain data real operations need. Items **U1–U6**.
       construction** — the bug a hand-rolled version forgets. Set it wherever an
       operation opens a closed path; consume it in `offsetPath`/normal-driven callers
       + tests (mirroring a cropped ring keeps "outward" outward)
-- [ ] U4: the `outMeta` request from Phase 18 (P1) becomes "set these attributes on
+- [x] U4: the `outMeta` request from Phase 18 (P1) became "set these attributes on
       output geometry", unified with this system rather than a parallel mechanism.
       `meta` survives as *provenance attributes* of class `invariant`, so the advisory
       rule holds where it always applied + tests
-- [ ] U5: thread the attribute table through the existing producers, replacing ad-hoc
+- [x] U5: threaded the attribute table through the existing producers, replacing ad-hoc
       `meta` writes; the declarative table is also the thing the DSL transpiles, which is
       the strongest argument for the design — a bespoke `meta` special case in thirty
       functions does not port, one table plus one generic apply does
-- [ ] U6: index exports; corpus `attributes.json`; REFERENCE / DESIGN / CHANGELOG.
+- [x] U6: index exports; corpus `attributes.json` (29 cases — the covariance table as
+      language-neutral data, which is the part the DSL port must reproduce exactly);
+      REFERENCE / DESIGN / CHANGELOG.
       Phase 18's P1–P4 collapse into this phase where they overlap; re-scope what remains
 
 ## Phase 14 — F15 SVG document model (planned 2026-08-05)
@@ -731,7 +733,8 @@ Cross-cutting: no new module, a convention threaded through existing operations.
 **P1–P4**. **Sequencing note:** this is cheaper *before* Phases 16–17 than after, since
 their new code would otherwise need retrofitting — flagged for the user's call rather
 than reordered unilaterally.
-- [ ] P1: the `outMeta` option convention — every operation that produces geometry accepts
+- [x] P1: **done as F22 U4** — `{outAttrs}` rather than a parallel untyped mechanism.
+      The original wording follows for the record: the `outMeta` option convention — every operation that produces geometry accepts
       `{outMeta}`, merged onto newly created or altered segments *in addition to* the
       operation's own provenance fields (which win on key collision, since they describe
       what actually happened). Applies to `linearizePath`, `offsetPath`, `stroke`,
@@ -740,12 +743,19 @@ than reordered unilaterally.
       are not clobbered; absent `outMeta` changes nothing)
 - [ ] P2: resolve **D-A** for metadata placement, then extend `outMeta` to junctions
       created or altered by an operation, under the chosen convention
-- [ ] P3: resolve **D-B**, then set `interiorSide` wherever an operation opens a closed
+- [~] P3: **D-B resolved in F22 U3** (a `side`-typed attribute, with `interiorSideOf`
+      deriving it from orientation for closed subpaths and `offsetPath {outward}` as the
+      consumer). What remains here is setting it at the remaining producers as they gain
+      the ability to open a closed path — `crop` (F18) especially. Original wording:
+      resolve **D-B**, then set `interiorSide` wherever an operation opens a closed
       path — `cutPath`, `crop` (F18), `unstroke`'s centerlines, `fillBetween` edges — and
       *consume* it in `offsetPath` (sign of a positive offset) and `normalAt`-driven
       callers, so "outward" stays meaningful on a path that is no longer closed
       + tests (a cropped ring offsets outward on the same side the ring did)
-- [ ] P4: the boolean engine and `cutPath` currently strip `meta` wholesale (a rechained
+- [x] P4: **done as F22 U5** — `cutPath` keeps both channels (splitting is the same
+      geometry, and `DROP`-marked attributes are the opt-out); the boolean engine strips
+      both, since a rechained piece may come from either operand. Original wording:
+      the boolean engine and `cutPath` currently strip `meta` wholesale (a rechained
       piece has no single origin). Decide and document what they do with `outMeta` and
       `interiorSide` specifically — the latter must survive, which is the concrete reason
       D-B lands outside `meta` + tests

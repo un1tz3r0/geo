@@ -1,12 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Attr from '../../src/core/attributes.js';
+import { attrsOf, originOf } from '../../src/core/attributes.js';
 import * as A from '../../src/core/affine.js';
 import { vec2 } from '../../src/core/vec2.js';
 import { line } from '../../src/core/segment.js';
 import { parsePath } from '../../src/io/svg.js';
 import { subpathArea, pathArea, interiorSideOf, withInteriorSide, inheritInteriorSide, outwardSign } from '../../src/core/area.js';
 import { offsetPath } from '../../src/core/offset.js';
+import { transformPath, scaling } from '../../src/core/affine.js';
+import { linearizePath } from '../../src/core/linearize.js';
+import { stroke } from '../../src/core/stroke.js';
+import { filletPath, chamferPath } from '../../src/core/corner-ops.js';
+import { cutPath } from '../../src/core/cut.js';
+import { union } from '../../src/core/boolean.js';
+import { spiroToPath } from '../../src/spiro/spiro.js';
 
 const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
 
@@ -256,4 +264,72 @@ test('offsetting an open subpath honours its carried interior side', () => {
   assert.ok(out.subpaths[0].segments[0].p0.y < 0);
   // and the tag rides along to whatever comes next
   assert.equal(interiorSideOf(out.subpaths[0]), 'left');
+});
+
+// --- outAttrs: "set these on the geometry you produce" (U4) -------------------------------
+
+test('every producer accepts outAttrs and stamps its output', () => {
+  const tag = { batch: Attr.invariant('run-7') };
+  const sq = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const curvy = parsePath('M0 0 C2 6 8 6 10 0');
+  const open = parsePath('M0 0 L60 0 L60 40');
+
+  const stamped = {
+    linearizePath: linearizePath(curvy, 0.1, { outAttrs: tag }),
+    offsetPath: offsetPath(sq, 2, { outAttrs: tag }),
+    'offsetPath (exact lines)': offsetPath(sq, 2, { outAttrs: tag, join: 'miter' }),
+    stroke: stroke(open, { width: 6, outAttrs: tag }),
+    filletPath: filletPath(sq, { radius: 2, outAttrs: tag }),
+    chamferPath: chamferPath(sq, { chamfer: 2, outAttrs: tag }),
+    cutPath: cutPath(sq, parsePath('M5 -5 L5 15'), { outAttrs: tag }),
+    union: union(sq, parsePath('M5 5 L15 5 L15 15 L5 15 Z'), { outAttrs: tag }),
+    transformPath: transformPath(sq, scaling(2), { outAttrs: tag }),
+    spiroToPath: spiroToPath(
+      {
+        points: [
+          { x: 0, y: 0, type: 'corner' },
+          { x: 10, y: 0, type: 'corner' },
+          { x: 5, y: 8, type: 'corner' },
+        ],
+        closed: true,
+      },
+      { outAttrs: tag },
+    ),
+  };
+  for (const [name, pth] of Object.entries(stamped)) {
+    const segs = pth.subpaths.flatMap((sp) => sp.segments);
+    assert.ok(segs.length > 0, `${name} produced nothing`);
+    for (const seg of segs) {
+      assert.equal(attrsOf(seg).batch?.value, 'run-7', `${name} did not stamp a segment`);
+    }
+  }
+});
+
+test("an operation's own provenance wins over a caller's tag", () => {
+  // The op describes what actually happened; a caller label must not overwrite it.
+  const collide = { origin: Attr.invariant('mine'), extra: Attr.invariant('ok') };
+  const flat = linearizePath(parsePath('M0 0 C2 6 8 6 10 0'), 0.1, { outAttrs: collide });
+  const seg = flat.subpaths[0].segments[0];
+  assert.equal(originOf(seg), 'flatten', 'the op keeps its own origin');
+  assert.equal(attrsOf(seg).extra.value, 'ok', 'non-colliding caller keys still land');
+});
+
+test('outAttrs must be typed, and omitting it changes nothing', () => {
+  const sq = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  assert.throws(() => offsetPath(sq, 2, { outAttrs: { bad: 'plain string' } }), TypeError);
+  const plain = offsetPath(sq, 2);
+  for (const seg of plain.subpaths.flatMap((sp) => sp.segments)) {
+    assert.equal(attrsOf(seg).batch, undefined);
+  }
+});
+
+test('a stamped length still obeys its covariance class', () => {
+  const stamped = stroke(parsePath('M0 0 L10 0'), {
+    width: 4,
+    outAttrs: { pen: Attr.length(4) },
+  });
+  const scaled = transformPath(stamped, scaling(3));
+  assert.equal(attrsOf(scaled.subpaths[0].segments[0]).pen.value, 12);
+  const sheared = transformPath(stamped, scaling(2, 5));
+  assert.equal(attrsOf(sheared.subpaths[0].segments[0]).pen, undefined);
 });

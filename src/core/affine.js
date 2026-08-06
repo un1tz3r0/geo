@@ -251,58 +251,13 @@ export function isAffine(m) {
   );
 }
 
-// --- meta under transform --------------------------------------------------------------
+// --- untyped `meta` under transform -----------------------------------------------------
 //
-// `meta` is advisory provenance (DESIGN "Value types"), but some of its fields are
-// *lengths in path units* — a fillet's radius, an offset distance. Those are covariant:
-// under a similarity of scale σ they must scale by σ or they silently start lying.
-//
-// Under a non-uniform map they have no correct image at all. Offsetting does not commute
-// with an anisotropic affine: the offset of a transformed path is not the transform of an
-// offset path, because a circular offset disc maps to an ellipse. There is no σ' making
-// `offset(T(P), σ')` equal `T(offset(P, σ))`. So rather than emit a plausible-looking
-// wrong number for a later unfillet/unstroke pass to trust, we drop the length fields and
-// record that we did.
-
-/**
- * Meta keys whose values are lengths in path units.
- *
- * **Legacy.** This hardcoded closed-world list is exactly what F22's typed attributes
- * replace: it cannot describe a length this library has not heard of, and a producer that
- * invents a new key silently gets the wrong answer. It stays only while the existing
- * producers still write untyped `meta`; they migrate to `attrs` in U5 and this goes with
- * them. New code should use `transformAttributes` below.
- */
-const LENGTH_META_KEYS = new Set(['radius', 'd', 'distances', 'tolerance', 'width', 'halfWidth']);
-
-function scaleMetaValue(v, s) {
-  if (typeof v === 'number') return v * s;
-  if (Array.isArray(v)) return v.map((x) => (typeof x === 'number' ? x * s : x));
-  return v;
-}
-
-/**
- * Map a `meta` object through a transform of uniform scale `s`, or drop its length-valued
- * fields when `s` is null (non-similarity).
- * @param {object|undefined} meta
- * @param {number|null} s
- */
-export function transformMeta(meta, s) {
-  if (meta === undefined) return undefined;
-  const out = {};
-  let dropped = false;
-  for (const [k, v] of Object.entries(meta)) {
-    if (!LENGTH_META_KEYS.has(k)) {
-      out[k] = v;
-    } else if (s !== null) {
-      out[k] = scaleMetaValue(v, s);
-    } else {
-      dropped = true;
-    }
-  }
-  if (dropped) out.lengthsDropped = 'non-similarity transform';
-  return out;
-}
+// Carried verbatim, never rescaled. An untyped number cannot be transformed correctly —
+// that is the whole thesis of F22, and the reason the old hardcoded `LENGTH_META_KEYS`
+// list was removed rather than extended: it could only ever guess right for the six key
+// names it knew, and guessed silently wrong for every other producer. Callers who want a
+// value to track the geometry declare its covariance with a typed attribute.
 
 // --- typed attributes under transform (F22) ----------------------------------------------
 //
@@ -491,10 +446,9 @@ export function transformSegment(seg, m, opts = {}) {
     if (next !== undefined) out.attrs = next;
   }
 
-  if (seg.meta === undefined) return out;
-  if (mode === 'drop') return out;
-  if (mode === 'keep') return withMeta(out, seg.meta);
-  return withMeta(out, transformMeta(seg.meta, classify(m).scale));
+  // Untyped `meta` rides along verbatim (never rescaled — see above) or is dropped.
+  if (seg.meta === undefined || mode === 'drop') return out;
+  return withMeta(out, seg.meta);
 }
 
 /** Transform every segment of a subpath, preserving `closed` and its own attributes. */
@@ -529,5 +483,5 @@ export function transformPath(pth, m, opts = {}) {
     const next = mode === 'keep' ? pth.attrs : transformAttributes(pth.attrs, m, classify(m)).attrs;
     if (next !== undefined) out.attrs = next;
   }
-  return out;
+  return Attrs.tagOutputPath(out, opts.outAttrs);
 }

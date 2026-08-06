@@ -18,6 +18,7 @@ import { intersectSegments } from './intersections.js';
 import { normalize, perp, dist2 } from './vec2.js';
 import { FLATNESS, EPS, EPS_PARAM } from './tolerance.js';
 import { integrate } from './quadrature.js';
+import { reverseAttributes } from './attributes.js';
 
 /** @typedef {'line'|'quad'|'cubic'|'arc'} SegmentType */
 
@@ -167,13 +168,13 @@ export function curvatureAt(seg, t) {
 export function reverseSegment(seg) {
   switch (seg.type) {
     case LINE:
-      return inherit(line(seg.p1, seg.p0), seg);
+      return inheritReversed(line(seg.p1, seg.p0), seg);
     case QUAD:
-      return inherit(quad(seg.p2, seg.p1, seg.p0), seg);
+      return inheritReversed(quad(seg.p2, seg.p1, seg.p0), seg);
     case CUBIC:
-      return inherit(cubic(seg.p3, seg.p2, seg.p1, seg.p0), seg);
+      return inheritReversed(cubic(seg.p3, seg.p2, seg.p1, seg.p0), seg);
     case ARC:
-      return inherit(
+      return inheritReversed(
         arc(seg.p1, seg.p0, seg.rx, seg.ry, seg.xAxisRotation, seg.largeArc, !seg.sweep),
         seg,
       );
@@ -190,6 +191,12 @@ export function reverseSegment(seg) {
 // from SVG). Operations that *re-express the same geometry* — splitAt, subsegment,
 // reverseSegment — carry it through; operations that synthesize new geometry set their
 // own, and the boolean engine strips it (a rechained piece has no single origin).
+//
+// **`meta` is untyped and is therefore carried verbatim, never rescaled** — an untyped
+// number cannot be transformed correctly, which is the whole thesis of F22. A segment's
+// typed `attrs` (see `attributes.js`) travel the same routes but *do* know how to
+// transform; the library's own producers write those. `meta` remains for callers who
+// want a free-form scratch channel.
 
 /**
  * A copy of `seg` carrying `meta`. Pass `undefined` to strip it.
@@ -209,9 +216,21 @@ export function metaOf(seg) {
   return seg.meta;
 }
 
-// Carry a source segment's meta onto derived geometry, if it has any.
+// Carry a source segment's advisory `meta` and typed `attrs` onto derived geometry that
+// re-expresses the *same* curve (split, subsegment): the pieces of a fillet arc are still
+// fillet arcs, and an attribute describing the original describes each piece.
 function inherit(derived, src) {
-  return src.meta === undefined ? derived : withMeta(derived, src.meta);
+  let out = src.meta === undefined ? derived : withMeta(derived, src.meta);
+  if (src.attrs !== undefined) out = { ...out, attrs: src.attrs };
+  return out;
+}
+
+// The same, for derived geometry whose *direction of travel* is reversed — `side` and
+// `direction` attributes are defined relative to travel and must be re-expressed.
+function inheritReversed(derived, src) {
+  let out = src.meta === undefined ? derived : withMeta(derived, src.meta);
+  if (src.attrs !== undefined) out = { ...out, attrs: reverseAttributes(src.attrs) };
+  return out;
 }
 
 // --- arbitrary-range extraction --------------------------------------------------------

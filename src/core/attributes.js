@@ -162,6 +162,53 @@ export function attrsOf(obj) {
 }
 
 /**
+ * The conventional `origin` provenance value — what operation produced this geometry —
+ * or `undefined`. The one attribute the library reads about itself, and the reason the
+ * F10 detectors can tell a generated fillet from a linearization artifact.
+ * @param {object} obj  segment, subpath or path
+ * @returns {string|undefined}
+ */
+export function originOf(obj) {
+  const a = attrsOf(obj).origin;
+  return a === undefined ? undefined : a.value;
+}
+
+/**
+ * Merge caller-supplied `outAttrs` **underneath** an object's own attributes, so an
+ * operation's provenance always wins on a key collision — it describes what actually
+ * happened, and a caller tag must not overwrite it.
+ *
+ * This is the mechanism behind every producer's `{outAttrs}` option: "set these on the
+ * geometry you create or alter".
+ *
+ * @param {object} obj  segment, subpath or path
+ * @param {object|undefined} outAttrs
+ * @returns {object} `obj` unchanged when there is nothing to add, else a copy
+ */
+export function tagOutput(obj, outAttrs) {
+  if (!outAttrs || Object.keys(outAttrs).length === 0) return obj;
+  for (const [k, v] of Object.entries(outAttrs)) {
+    if (!isAttr(v)) throw new TypeError(`outAttrs: ${k} is not a typed attribute`);
+  }
+  return { ...obj, attrs: { ...outAttrs, ...(obj.attrs ?? {}) } };
+}
+
+/** `tagOutput` across a list of segments. */
+export function tagOutputAll(segs, outAttrs) {
+  if (!outAttrs || Object.keys(outAttrs).length === 0) return segs;
+  return segs.map((seg) => tagOutput(seg, outAttrs));
+}
+
+/** `tagOutput` across every segment of a path. Returns the input when there is nothing to do. */
+export function tagOutputPath(pth, outAttrs) {
+  if (!outAttrs || Object.keys(outAttrs).length === 0) return pth;
+  return {
+    ...pth,
+    subpaths: pth.subpaths.map((sp) => ({ ...sp, segments: tagOutputAll(sp.segments, outAttrs) })),
+  };
+}
+
+/**
  * Apply the `DROP` propagation rule — used by operations that cut or rechain geometry,
  * where a value describing the original shape no longer describes the piece.
  * @param {object|undefined} attrs
@@ -182,6 +229,39 @@ export function propagateThroughCut(attrs) {
  */
 export function flipSide(v) {
   return v === 'left' ? 'right' : 'left';
+}
+
+// Canonical angle in (−π, π]. Adding π and calling atan2 would work mathematically but
+// returns −π for a reversed 0 direction, because IEEE atan2(−0, −1) picks the negative
+// branch; wrapping arithmetically keeps the value canonical and the corpus exact.
+function wrapToPi(a) {
+  const TAU = 2 * Math.PI;
+  let x = (((a + Math.PI) % TAU) + TAU) % TAU - Math.PI;
+  if (x === -Math.PI) x = Math.PI;
+  return x;
+}
+
+/**
+ * Re-express attributes for geometry whose direction of travel has been reversed.
+ *
+ * Only two classes are defined *relative to travel* and therefore must change: `side`
+ * (left and right swap) and `direction` (rotates by π). Everything else is left alone,
+ * deliberately — a stored `normal` or `vector` may or may not be travel-relative, and
+ * this cannot know which. Callers that mean "the curve's normal here" should recompute
+ * it rather than storing it.
+ *
+ * @param {object|undefined} attrs
+ * @returns {object|undefined}
+ */
+export function reverseAttributes(attrs) {
+  if (!attrs) return undefined;
+  const out = {};
+  for (const [k, a] of Object.entries(attrs)) {
+    if (a.type === SIDE) out[k] = { ...a, value: flipSide(a.value) };
+    else if (a.type === DIRECTION) out[k] = { ...a, value: wrapToPi(a.value + Math.PI) };
+    else out[k] = a;
+  }
+  return out;
 }
 
 // Guard against a degenerate similarity factor sneaking into a scale.

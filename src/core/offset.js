@@ -34,6 +34,7 @@ import { withMeta } from './segment.js';
 import { arcCenter } from './arc.js';
 import { subpath, path } from './path.js';
 import { outwardSign, inheritInteriorSide } from './area.js';
+import { withAttrs, invariant, length as lengthAttr, tagOutputAll } from './attributes.js';
 import { fitCubicChain, CHECK_TS } from './fitcurve.js';
 import { vec2, add, scale, sub, cross, dist } from './vec2.js';
 import { eq, EPS, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
@@ -107,18 +108,28 @@ function offsetFittable(piece, d) {
  * @param {number} [tolerance=FLATNESS]
  * @returns {object[]} segment chain
  */
-export function offsetSegment(seg, d, tolerance = FLATNESS) {
+export function offsetSegment(seg, d, tolerance = FLATNESS, outAttrs = undefined) {
   if (typeof d !== 'number' || !Number.isFinite(d)) {
     throw new TypeError('offsetSegment: d must be a finite number');
   }
-  if (seg.type === 'line') return offsetLine(seg, d);
-  if (seg.type === 'arc' && eq(seg.rx, seg.ry)) return offsetCircularArc(seg, d);
+  if (seg.type === 'line') return tagOutputAll(offsetLine(seg, d), outAttrs);
+  if (seg.type === 'arc' && eq(seg.rx, seg.ry)) {
+    return tagOutputAll(offsetCircularArc(seg, d), outAttrs);
+  }
   const out = fitCubicChain(offsetFittable(seg, d), { tolerance });
   // Mark the approximation. Lines and circular arcs above return *exact* offsets and are
-  // deliberately left unmarked: `meta.origin` says "this geometry is a fit", which is
-  // what the F10 detectors use to tell an approximation apart from designed geometry.
-  const meta = { origin: 'offset-fit', of: seg.type, d, tolerance };
-  return out.map((piece) => withMeta(piece, meta));
+  // deliberately left unmarked: `origin` says "this geometry is a fit", which is what the
+  // F10 detectors use to tell an approximation apart from designed geometry. `d` and
+  // `tolerance` are typed lengths, so a similarity rescales them and an anisotropic map
+  // drops them rather than lying.
+  const attrs = {
+    ...(outAttrs ?? {}),
+    origin: invariant('offset-fit'),
+    of: invariant(seg.type),
+    d: lengthAttr(d),
+    tolerance: lengthAttr(tolerance),
+  };
+  return out.map((piece) => withAttrs(piece, attrs));
 }
 
 // --- joins & assembly ------------------------------------------------------------------
@@ -185,7 +196,7 @@ export function offsetSubpath(sp, d, opts = {}) {
   const base = sp.segments;
   const entries = [];
   for (const seg of base) {
-    const chain = offsetSegment(seg, d, tolerance);
+    const chain = offsetSegment(seg, d, tolerance, opts.outAttrs);
     if (chain.length) entries.push({ seg, chain });
   }
   if (!entries.length) return null;
@@ -205,7 +216,9 @@ export function offsetSubpath(sp, d, opts = {}) {
       out.push(line(a, b));
     }
   }
-  return subpath(out, { closed: sp.closed });
+  // Tag at the subpath level so the *join* segments (miter tips, round join arcs,
+  // bevels) are stamped too — they are created here, not by offsetSegment.
+  return subpath(tagOutputAll(out, opts.outAttrs), { closed: sp.closed });
 }
 
 /**
