@@ -19,7 +19,7 @@ import { cutPath } from '../src/core/cut.js';
 import { windingAt, containsPoint } from '../src/core/winding.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
 import { nearestPathToPath, isIntervalWitness } from '../src/core/distance.js';
-import { samplePath } from '../src/core/sample.js';
+import { samplePath, pathLength as pathLengthOf } from '../src/core/sample.js';
 import { pathBoundingBox, path } from '../src/core/path.js';
 import { booleanPath, simplify } from '../src/core/boolean.js';
 import { pathArea } from '../src/core/area.js';
@@ -38,9 +38,36 @@ import { interiorSideOf } from '../src/core/area.js';
 import { parseDocument, documentPaths } from '../src/svg/document.js';
 import { dotAt, isoNormalAngles, lightVector } from '../src/shade/lighting.js';
 import { bevelBand, embossPath } from '../src/shade/emboss.js';
+import * as Shapes from '../src/shapes/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
+
+// Corpus shape constructions, dispatched by name so a case reads as data.
+function shapeFrom(name, args = {}) {
+  switch (name) {
+    case 'regularPolygon':
+      return Shapes.regularPolygon(args.n, args);
+    case 'roundedPolygon':
+      return Shapes.roundedPolygon(args.n, args);
+    case 'star':
+      return Shapes.star(args.points, args);
+    case 'spiral':
+      return Shapes.spiral(args);
+    case 'plus':
+      return Shapes.plus(args);
+    case 'cross':
+      return Shapes.cross(args);
+    case 'arrow':
+      return Shapes.arrow(args);
+    case 'chevron':
+      return Shapes.chevron(args);
+    case 'brace':
+      return Shapes.brace(args);
+    default:
+      throw new TypeError(`corpus: unknown shape ${name}`);
+  }
+}
 
 // The first segment of the first subpath of a parsed `d` string.
 const firstSeg = (d) => parsePath(d).subpaths[0].segments[0];
@@ -82,6 +109,18 @@ const OPS = {
   // as numbers rather than as pictures. `tilingError` is the load-bearing one: the bands
   // must *partition* the ribbon, which is what catches both double-counting at corners
   // and sectors leaking across a thin wall into another boundary's band.
+  // F12. Constructions are exact, so they are pinned as numbers: areas and advances,
+  // not pictures. The glyph cases lock the *metrics* — a redraw may change a curve, but
+  // an advance or a bounding box changing is a layout regression.
+  'shapes.area': (input, args) => Math.abs(pathArea(shapeFrom(input, args))),
+  'shapes.length': (input, args) => pathLengthOf(shapeFrom(input, args)),
+  'shapes.segments': (input, args) =>
+    shapeFrom(input, args).subpaths.reduce((n, sp) => n + sp.segments.length, 0),
+  'shapes.d': (input, args) => serializePath(shapeFrom(input, args)),
+  'shapes.advance': (input, args) => Shapes.glyph(input, (args ?? {}).axes ?? {}).advance,
+  'shapes.glyphBox': (input, args) => pathBoundingBox(Shapes.glyph(input, (args ?? {}).axes ?? {}).path),
+  'shapes.textAdvance': (input, args) => Shapes.textMetrics(input, args ?? {}).advance,
+  'shapes.missing': (input, args) => Shapes.textMetrics(input, args ?? {}).missing,
   'shade.dot': (input, args) =>
     dotAt(args.psi, args.alpha, lightVector(args.azimuth, args.elevation)),
   'shade.iso': (input, args) =>

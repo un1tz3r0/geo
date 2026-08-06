@@ -6,6 +6,37 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.16.0 — 2026-08-06
+
+### Added
+- **Phase 16 — F12 shape & glyph generators** (`src/shapes/`), items K1–K8.
+  - Primitives: `regularPolygon` (to the vertices, or `inscribed` to the edge, or solved
+    from `sideLength`), `star`, `roundedPolygon` (= polygon + F10 `filletPath`, so it emits
+    true arcs), `spiral` (through F5's `fitCubicChain` against a **deviation tolerance,
+    never a fixed step count**), `cross`/`plus`, `arrow`, `chevron`, `tick`, `brace`,
+    `dimensionLine`.
+  - A **variable stroke alphabet**: 89 characters as parametric constructions over a
+    *shared* axis vector, drawn as **centerlines** that `stroke` turns into letterforms —
+    so the whole alphabet is one weight parameter away from any other. Metrics axes,
+    shared feature axes (`roundingClosed` means the same thing to `o O D b d p q`), and
+    `misc1..3` as the per-glyph escape hatch (single- vs double-storey `a`/`g`).
+  - `glyph`, `glyphs`, `textMetrics` — placement, not typography. Trailing tracking is not
+    counted in a run's advance; unknown characters are reported in `missing` rather than
+    silently dropped; a space is a real glyph with an advance and no geometry.
+  - Corpus `shapes.json` (23 cases: exact areas and glyph metrics — an advance or bounding
+    box changing is a layout regression even when a curve legitimately changes). Demo
+    `examples/shapes.html` with live axis sliders.
+  - 906 tests passing.
+
+### Fixed
+- Three defects in the alphabet, all found by the axis-sensitivity sweep and none of which
+  a visual check would have caught: `sSpine` accepted a `sharpness` argument and never used
+  it; lowercase `a`'s double-storey branch computed its waist and discarded it; and `Z`
+  claimed sensitivity to `terminalCut` when both its arms are drawn with the cut
+  suppressed.
+- A layering test's import regex matched the words "from '…'" inside a doc comment. It is
+  now anchored to real import/export statements.
+
 ## 0.15.0 — 2026-08-06
 
 ### Added

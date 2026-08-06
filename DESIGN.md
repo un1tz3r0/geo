@@ -914,34 +914,54 @@ Output is regions with intensity values, not pixels: they compose with the rest 
 library and serialize as SVG. A continuously shaded, rounded "pillow" emboss is a
 different deliverable — it needs the distance field's gradient, which is raster work.
 
-## Shape & glyph generators (Phase 16, F12) — planned
+## Shape & glyph generators (Phase 16, F12)
 
-New tree `src/shapes/`, pure constructions returning Paths. Polygons, stars, spirals,
-crosses, arrows, braces and dimension marks are unremarkable; the glyphs are not.
+`src/shapes/`, `core/`-only imports — portable, and part of the DSL translation.
 
-**A variable stroke font, not a font.** Scope per user (2026-07-21): upper and lower case,
-digits, punctuation and symbols, as *centerline* paths meant to be stroked (and, since
-F11, un-strokable back to their centerlines). Shaping, line breaking and hinting stay
-non-goals per brief §1 — this is placement, not typography.
+The primitives are unremarkable except for two reuse decisions worth keeping:
+`roundedPolygon` is `regularPolygon` + F10's `filletPath` rather than a second derivation
+of the same tangency solve, and the spiral is emitted through F5's `fitCubicChain` against
+a **deviation tolerance, never a fixed step count** — a spiral emitted as "64 segments" is
+wrong at some scale.
 
-What makes it worth building rather than embedding a static alphabet is that the glyphs
-are **parametric constructions over a shared axis vector**, not fixed outlines. The axes
-fall into three groups:
+### A variable stroke font, not a font
 
-- *Metrics* — em/ex/cap height, ascender, descender, width (ratios against a unit
-  advance, so "height relative to width" is the native form), slant (90° = upright),
-  proportional vs monospace advance, tracking.
-- *Shared feature axes* — each applies to every glyph that has the feature, which is the
-  whole point: `topProportion`/`bottomProportion` (where the waist sits: B E R S X 3 8),
-  `innerProportion` (counter vs outer), `roundingClosed` (o O D b d p q),
-  `roundingOpen` (C c e G J U S), `cornerSharpness` (P's top-left, D's left corners),
-  `terminalCut`, `serif` + `serifSize`, `overshoot`.
-- *Misc axes* — `misc1..misc3`, wired per glyph and documented per glyph, for the
-  character-specific variation no shared axis covers (single- vs double-storey `a`/`g`).
+Scope per user (2026-07-21): upper and lower case, digits, punctuation and symbols, as
+**centerline** paths meant to be stroked — and, since F11, un-strokable back to their
+centerlines. Shaping, line breaking and hinting stay non-goals; this is placement.
 
-The design consequence: glyphs are written in a small vocabulary of parametric strokes
-(`stem`, `bowl`, `arm`, `crossbar`, `shoulder`, `diagonal`, `terminal`, `tail`, `dot`),
-so moving an axis propagates by construction instead of by hand-editing sixty glyphs.
+What makes it worth building rather than embedding a static alphabet is that the glyphs are
+**parametric constructions over a shared axis vector**. The load-bearing word is *shared*:
+`roundingClosed` means the same thing to `o O D b d p q`, and `topProportion` puts the
+waist of `3`, `5` and `8` where it puts `B`'s and `S`'s. That is what keeps figures and
+letters looking like one alphabet, and it only holds because the glyphs are written in a
+common vocabulary (`stem`, `bowl`, `shoulder`, `sSpine`, …) rather than drawn one at a
+time.
+
+Layering that makes it work: axes are pure data (clamped, complete, no unresolved reads);
+a *frame* turns axes into one glyph's layout, so no glyph can privately disagree about
+where the baseline is; slant is applied **once, at the end**, because a stroke that baked
+it in could not be reused upright.
+
+### The test that checks the actual claim
+
+"An axis change propagates by construction" is a claim that can be false silently — a glyph
+can *look* parametric while an axis is simply unwired. So the battery sweeps every axis a
+glyph declares sensitivity to, between its extremes, and fails if the glyph does not move,
+comparing a digest of **every control point** rather than a bounding box (`E`'s crossbar
+sliding up and down changes neither the box nor the total length).
+
+It found three real defects, all of which would have passed a visual check: `sSpine`
+accepted a `sharpness` argument and never used it; `a`'s double-storey branch computed its
+waist and discarded it; and `Z` was listed as sensitive to `terminalCut` when both its arms
+are drawn with the cut suppressed. Two were code bugs and one was a wrong claim in the
+table — and the table is the map for anyone changing an axis and wondering what should
+move, so a wrong entry there matters as much as a wrong curve.
+
+The rest of the battery is structural: every glyph a valid, finite Path with a positive
+advance, inside its em box plus a stated slack, at **both extremes of every axis** — and
+every glyph strokes into a well-formed outline, which is the end-to-end proof that the
+centerlines are real letterforms rather than plausible-looking scribbles.
 
 ## Bounding volumes & shape search (Phase 17, F13) — planned
 

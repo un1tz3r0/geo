@@ -488,6 +488,64 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Shapes & glyphs (F12)
+
+Pure constructions returning Paths. `Shapes` namespace, plus `glyph`/`glyphs`/`textMetrics`
+at the top level.
+
+### Primitives
+
+- `regularPolygon(n, {radius|sideLength, rotation, center, inscribed})` — `radius` is to
+  the **vertices**; `inscribed` makes it the apothem. `star(points, {outer, inner, …})`.
+- `roundedPolygon(n, {…, rounding})` — the polygon through F10's `filletPath`, so it emits
+  true arcs and its area is exactly `A − (4 − π)r²` on a square.
+- `spiral({turns, r0, r1, kind:'archimedean'|'logarithmic', direction, center, tolerance})`
+  — emitted through F5's `fitCubicChain` against a **deviation tolerance, never a fixed
+  step count**. A logarithmic spiral needs `r0 > 0`.
+- `cross({arms, length, thickness, rounding})` / `plus(…)`, `arrow({from, to, headLength,
+  headWidth, tail})`, `chevron`, `tick`, `brace({from, to, depth, kind:'curly'|'square'})`,
+  `dimensionLine({from, to, offset, extension, gap, arrows})`.
+
+### The variable alphabet
+
+Glyphs are **parametric constructions over a shared axis vector**, not stored outlines, and
+they are **centerlines** — `stroke` turns them into letterforms, so the whole alphabet is
+one weight parameter away from any other. 89 characters: A–Z, a–z, 0–9, punctuation,
+brackets, math signs and arrows.
+
+- `resolveAxes(partial) → axes` — completes and **clamps** every axis. Out-of-range values
+  clamp (a specimen slider should reach the extreme, not throw); an unknown axis *name*
+  throws, because a silently ignored typo reads as "the slider does nothing".
+  `AXES` is the table of `[min, default, max]` plus a doc line; `defaultAxes()`,
+  `slantShear(axes)`, `verticalExtent(axes)`.
+- Metrics axes: `emHeight`, `capHeight`, `exHeight`, `ascender`, `descender`, `width`,
+  `slant` (degrees, 90 = upright), `tracking`, `sidebearing`, and `advance:
+  'proportional'|'monospace'`.
+- Shared feature axes — each applies to *every* glyph with the feature, which is what keeps
+  the alphabet coherent: `topProportion`/`bottomProportion`, `innerProportion`,
+  `roundingClosed`, `roundingOpen`, `cornerSharpness`, `terminalCut`, `serif`/`serifSize`,
+  `strokeContrast`, `overshoot`. Plus `misc1..3`, the per-glyph escape hatch — `misc1`
+  selects single- vs double-storey `a` and `g`.
+- `glyph(ch, axes) → {path, advance, frame} | null` — `null` for a character the font does
+  not have, so a caller can tell that from "drew nothing". A space is a real glyph with an
+  advance and no geometry.
+- `glyphs(text, {axes, size, tracking, origin}) → Path`, `textMetrics(text, opts) →
+  {advance, bbox, baseline, glyphs, missing}`. Trailing tracking is **not** counted in the
+  advance — it is space *between* glyphs. Unknown characters are skipped and reported in
+  `missing`. Shaping, kerning and line breaking are non-goals: this is placement.
+- `glyphCoverage()`, `hasGlyph(ch)`, `GLYPHS`, `GLYPH_WIDTHS`, and the per-case
+  `UPPERCASE_AXIS_SENSITIVITY` / `LOWERCASE_AXIS_SENSITIVITY` tables — which axes each
+  glyph responds to, checked by a test that sweeps every claimed axis and fails if the
+  glyph does not move.
+
+### The stroke vocabulary
+
+The parts glyphs are written in, so an axis change propagates by construction rather than
+by editing sixty drawings: `stem`, `crossbar`, `arm`, `diagonal`, `bowl`, `roundedForm`,
+`openForm`, `shoulder`, `sSpine`, `tail`, `dot`, `serifBar`, `cornerCurve`, plus
+`glyphFrame`/`waist` for layout and `applySlant` (applied once, at the end — and it
+**refuses arcs**, since a sheared arc is not an arc, which is why glyph curves are cubics).
+
 ## Emboss & specular shading (F16)
 
 Quantized bevel shading as real Paths. `Shade` namespace plus `embossPath`/`bevelBand` at

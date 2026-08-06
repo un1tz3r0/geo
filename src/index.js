@@ -186,6 +186,11 @@ export { fillBetween, areaBetween } from './core/between.js';
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';
 
+// --- shape & glyph generators (F12) ---
+// `Shapes` namespace (Shapes.regularPolygon, Shapes.glyph, …) plus the text entry points.
+export * as Shapes from './shapes/index.js';
+export { glyph, glyphs, textMetrics } from './shapes/font/text.js';
+
 // --- vector emboss & specular shading (F16) ---
 // `Shade` namespace plus the two entry points.
 export * as Shade from './shade/index.js';

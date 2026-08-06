@@ -167,6 +167,56 @@ test('public API exposes the spiro surface (Phase 8, F9)', () => {
   assert.equal(back[0].points.length, 3);
 });
 
+test('shapes (src/shapes) imports only from core/ or its own layer', () => {
+  // Walks the nested font/ directory too, resolving each specifier rather than matching a
+  // fixed prefix — `../../core/` from shapes/font is as legitimate as `../core/` is from
+  // shapes/, and a prefix test would either miss it or wave through an escape.
+  const root = join(here, '..', 'src');
+  const shapesDir = join(root, 'shapes');
+  const coreDir = join(root, 'core');
+  // Anchored to a real import/export statement at the start of a line: a bare
+  // /from ['"]…['"]/ also matches the words "from 'x'" inside a doc comment, which is
+  // how this first ran.
+  const importRe = /^\s*(?:import|export)\b[^\n]*?\bfrom\s+['"]([^'"]+)['"]/gm;
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.endsWith('.js')) continue;
+      const src = readFileSync(full, 'utf8');
+      for (const m of src.matchAll(importRe)) {
+        const spec = m[1];
+        assert.ok(spec.startsWith('.'), `${entry}: bare import '${spec}' is not allowed`);
+        const target = join(dir, spec);
+        assert.ok(
+          target.startsWith(shapesDir) || target.startsWith(coreDir),
+          `${entry}: import '${spec}' escapes shapes/ and core/`,
+        );
+      }
+    }
+  };
+  walk(shapesDir);
+});
+
+test('public API exposes the shape & glyph surface (Phase 16, F12)', () => {
+  for (const name of ['Shapes', 'glyph', 'glyphs', 'textMetrics']) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { Shapes, glyphs, textMetrics, pathArea, validatePath } = api;
+  const hex = Shapes.regularPolygon(6, { radius: 2 });
+  assert.ok(Math.abs(Math.abs(pathArea(hex)) - (6 * 4 * Math.sin(Math.PI / 3)) / 2) < 1e-9);
+  assert.deepEqual(validatePath(hex), []);
+
+  const run = glyphs('Geo 42', { size: 10 });
+  assert.deepEqual(validatePath(run), []);
+  assert.ok(run.subpaths.length > 5);
+  const m = textMetrics('Geo 42', { size: 10 });
+  assert.ok(m.advance > 0 && m.missing.length === 0);
+});
+
 test('shade (src/shade) imports only from core/ or its own layer', () => {
   const shadeDir = join(here, '..', 'src', 'shade');
   const importRe = /from\s+['"]([^'"]+)['"]/g;

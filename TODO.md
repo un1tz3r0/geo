@@ -623,10 +623,10 @@ performance bug: sizing the scan from `FLATNESS` asked for 40,000 samples of a s
 spent them all on arc-length quadrature — 4000 ms → 20 ms once the walker measured once
 and the scan was sized by segment count.
 
-## Phase 16 — F12 shape & glyph generators (planned 2026-07-21)
+## Phase 16 — F12 shape & glyph generators ✅
 New module tree `src/shapes/`. Constructions only — pure functions returning Paths, no
 new kernel concepts. Items **K1–K8**.
-- [ ] K1: `shapes/primitives.js` — `regularPolygon(n, {radius|sideLength, rotation,
+- [x] K1: `shapes/primitives.js` — `regularPolygon(n, {radius|sideLength, rotation,
       center, inscribed})`, `star(points, {inner, outer, rotation})`, `spiral({turns,
       r0, r1, kind:'archimedean'|'logarithmic', direction})` emitted as arc/cubic chains
       to a deviation tolerance (never fixed step counts), `roundedPolygon` (= polygon +
@@ -635,7 +635,7 @@ new kernel concepts. Items **K1–K8**.
       `tick`, `brace({span, depth, kind:'curly'|'square'})`, `dimensionLine({from, to,
       extension, arrows, gap})` + tests (vertex positions exact, area/containment
       observables, spiral deviation bound)
-- [ ] K2: `shapes/font/axes.js` — the **variable-font axis model** (per user, 2026-07-21).
+- [x] K2: `shapes/font/axes.js` — the **variable-font axis model** (per user, 2026-07-21).
       One `Axes` value resolved once and passed to every glyph builder; every axis has a
       documented range, default and clamp:
       *Metrics:* `emHeight`, `exHeight`, `capHeight`, `ascender`, `descender`, `width`
@@ -651,26 +651,26 @@ new kernel concepts. Items **K1–K8**.
       *Misc axes:* `misc1..misc3` — character-specific variation wired per glyph and
       documented per glyph, the escape hatch for shapes no shared axis covers.
       + tests (defaults resolve, out-of-range clamps, axis vector is pure data)
-- [ ] K3: `shapes/font/strokes.js` — the parametric construction toolkit every glyph is
+- [x] K3: `shapes/font/strokes.js` — the parametric construction toolkit every glyph is
       written in, so an axis change propagates by construction rather than by editing 60
       glyphs: `stem`, `bowl({open, side, rounding, cornerSharpness})`, `arm`, `crossbar`,
       `shoulder`, `diagonal`, `terminal`, `tail`, `dot`, `junction`. Each returns
       centerline geometry in the em frame and honours the axes it is sensitive to
       + tests (a bowl's rounding axis moves the curve monotonically; slant shears
       everything consistently; monospace vs proportional advances)
-- [ ] K4: uppercase `A`–`Z` in terms of K3 + per-glyph axis-sensitivity table + tests
+- [x] K4: uppercase `A`–`Z` in terms of K3 + per-glyph axis-sensitivity table + tests
       (every glyph is a valid Path, stays inside its em box + overshoot, advance > 0,
       and re-renders under extreme axis values without self-intersecting)
-- [ ] K5: lowercase `a`–`z` (incl. descenders, the `e` closed-top/open-bottom case, and
+- [x] K5: lowercase `a`–`z` (incl. descenders, the `e` closed-top/open-bottom case, and
       `a`/`g` single- vs double-storey as a misc axis) + same test battery
-- [ ] K6: digits `0`–`9`, punctuation, and symbols (arrows, braces, math signs,
+- [x] K6: digits `0`–`9`, punctuation, and symbols (arrows, braces, math signs,
       measurement/dimension marks) + tests
-- [ ] K7: `shapes/font/text.js` — `glyph(ch, axes?)`, `glyphs(text, {axes, size,
+- [x] K7: `shapes/font/text.js` — `glyph(ch, axes?)`, `glyphs(text, {axes, size,
       tracking, monospace})` → one Path with per-glyph advances and baseline placement;
       `textMetrics(text, opts)` → {advance, bbox, baseline}. Line breaking and shaping
       stay out of scope (brief §1 non-goal) — this is placement, not typography
       + tests (advance sums, monospace grid alignment, empty/unknown glyph handling)
-- [ ] K8: index exports + layering smoke test (shapes imports core only); corpus
+- [x] K8: index exports + layering smoke test (shapes imports core only); corpus
       `shapes.json` (vertex/area observables + a few glyph bbox/advance numbers);
       demo `examples/shapes.html` (axis sliders driving a live specimen); README /
       REFERENCE / DESIGN / CHANGELOG
@@ -875,6 +875,10 @@ files walk `sp.segments`, so it is a storage/editing model rather than an algori
 Revisit when vertex-domain attributes or per-junction continuity constraints become
 load-bearing; deferring is cheap because the corpus is model-independent.
 Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
+Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89 glyphs.
+The axis-sensitivity sweep caught three defects a visual check would have passed:
+`sSpine` ignored its `sharpness` argument, `a` computed its waist and discarded it, and
+`Z` claimed a `terminalCut` sensitivity it does not have.
 Next: F12
 shape/glyph generators (Phase 16) → F13 bounding volumes & shape search (Phase 17) →
 F17 metadata/orientation sweep (Phase 18) → F18 vertex insertion & crop (Phase 19) →

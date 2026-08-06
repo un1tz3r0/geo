@@ -1,0 +1,242 @@
+<title>Shapes & glyphs — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Shapes &amp; glyphs</h1>
+  <span class="sub">a variable stroke alphabet over a shared axis vector — move an axis, the whole specimen follows</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+    <div class="dfield" id="txtfield">
+      <label>
+        <span>Specimen text — edit and blur to redraw</span>
+        <span class="status" id="txtstatus"></span>
+      </label>
+      <textarea id="txt" spellcheck="false" rows="3"></textarea>
+    </div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { Shapes, glyphs, textMetrics, stroke, pathBoundingBox, pathArea, vec2 } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawLine } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { makePanel } from './common/ui.js';
+
+  const SAMPLES = {
+    Alphabet: 'ABCDEFGHIJKLM\nNOPQRSTUVWXYZ\nabcdefghijklm\nnopqrstuvwxyz\n0123456789 .,:;!?',
+    Pangram: 'Hamburgefonstiv\nthe quick brown\nfox jumps over',
+    Symbols: '( ) [ ] { } < >\n+ = - / \\ * #\n→ ← \' " _',
+    Primitives: '',
+  };
+
+  const canvas = document.getElementById('c');
+  const txtInput = document.getElementById('txt');
+  const txtStatus = document.getElementById('txtstatus');
+  const state = { text: SAMPLES.Alphabet, lines: [], primitives: null, ms: 0 };
+
+  function axesFromPanel() {
+    return {
+      width: panel.get('width'),
+      capHeight: panel.get('capHeight'),
+      exHeight: panel.get('exHeight'),
+      ascender: panel.get('ascender'),
+      descender: panel.get('descender'),
+      slant: panel.get('slant'),
+      topProportion: panel.get('topProportion'),
+      innerProportion: panel.get('innerProportion'),
+      roundingClosed: panel.get('roundingClosed'),
+      roundingOpen: panel.get('roundingOpen'),
+      cornerSharpness: panel.get('cornerSharpness'),
+      terminalCut: panel.get('terminalCut'),
+      serif: panel.get('serif'),
+      overshoot: panel.get('overshoot'),
+      misc1: panel.get('misc1'),
+      advance: panel.get('monospace') ? 'monospace' : 'proportional',
+      tracking: panel.get('tracking'),
+    };
+  }
+
+  // The primitives sample exercises K1 rather than the alphabet.
+  function buildPrimitives() {
+    const out = [];
+    out.push(Shapes.regularPolygon(6, { radius: 1, center: vec2(0, 0) }));
+    out.push(Shapes.star(5, { outer: 1, inner: 0.45, center: vec2(2.6, 0) }));
+    out.push(Shapes.roundedPolygon(5, { radius: 1, rounding: 0.28, center: vec2(5.2, 0) }));
+    out.push(Shapes.plus({ length: 1, thickness: 0.42, center: vec2(7.8, 0) }));
+    out.push(Shapes.spiral({ turns: 2.5, r0: 0.05, r1: 1, tolerance: 1e-3, center: vec2(10.4, 0) }));
+    out.push(Shapes.arrow({ from: vec2(-1, -2.4), to: vec2(1.4, -2.4), headLength: 0.7, headWidth: 0.7, tail: 0.18 }));
+    out.push(Shapes.brace({ from: vec2(2.4, -3.2), to: vec2(2.4, -1.6), depth: 0.4 }));
+    out.push(Shapes.chevron({ size: 0.7, center: vec2(4.6, -2.4), rotation: 0 }));
+    out.push(
+      Shapes.dimensionLine({
+        from: vec2(6, -3), to: vec2(11, -3), offset: 0.7, extension: 0.25, gap: 0.15,
+        headLength: 0.4, headWidth: 0.3,
+      }),
+    );
+    return out;
+  }
+
+  function rebuild() {
+    const t0 = performance.now();
+    const axes = axesFromPanel();
+    if (panel.get('sample') === 'Primitives') {
+      state.primitives = buildPrimitives();
+      state.lines = [];
+    } else {
+      state.primitives = null;
+      const size = 1;
+      const lineStep = -(axes.capHeight + axes.descender + 0.55);
+      state.lines = state.text.split('\n').map((line, i) => ({
+        path: glyphs(line, { axes, size }),
+        metrics: textMetrics(line, { axes, size }),
+        y: i * lineStep,
+      }));
+    }
+    state.ms = performance.now() - t0;
+
+    let box = null;
+    const add = (b, dy = 0) => {
+      if (!b) return;
+      const s = { minX: b.minX, minY: b.minY + dy, maxX: b.maxX, maxY: b.maxY + dy };
+      box = box === null ? s : {
+        minX: Math.min(box.minX, s.minX), minY: Math.min(box.minY, s.minY),
+        maxX: Math.max(box.maxX, s.maxX), maxY: Math.max(box.maxY, s.maxY),
+      };
+    };
+    for (const l of state.lines) add(pathBoundingBox(l.path), l.y);
+    for (const p of state.primitives ?? []) add(pathBoundingBox(p));
+    if (box) stage.fitTo(box, 44);
+    stage.render();
+    report();
+  }
+
+  const stage = makeStage(canvas, (ctx, view, dims) => {
+    clear(ctx, dims);
+    drawGrid(ctx, view, dims, 1);
+    const weight = panel.get('weight');
+    const outline = panel.get('outline');
+
+    const paint = (pth, dy) => {
+      const shifted = dy === 0 ? pth : shiftY(pth, dy);
+      if (weight > 0) {
+        // The glyphs are *centerlines*: stroke() turns them into the drawn letterform,
+        // which is what makes the whole alphabet one weight parameter away from any other.
+        const filled = stroke(shifted, { width: weight, cap: 'round', join: 'round' });
+        drawPath(ctx, view, filled, { fill: palette.ink });
+        if (outline) drawPath(ctx, view, shifted, { stroke: palette.primary, width: 1 });
+      } else {
+        drawPath(ctx, view, shifted, { stroke: palette.ink, width: 1.5 });
+      }
+    };
+
+    for (const l of state.lines) paint(l.path, l.y);
+    for (const p of state.primitives ?? []) paint(p, 0);
+
+    // Baselines, so the metrics are visible rather than implied.
+    if (panel.get('guides')) {
+      for (const l of state.lines) {
+        const a = view.toScreen(vec2(0, l.y));
+        const b = view.toScreen(vec2(l.metrics.advance, l.y));
+        drawLine(ctx, a, b, { stroke: palette.secondary, width: 1, dash: [5, 4] });
+      }
+    }
+  });
+
+  function shiftY(pth, dy) {
+    const m = (q) => ({ x: q.x, y: q.y + dy });
+    return {
+      ...pth,
+      subpaths: pth.subpaths.map((sp) => ({
+        ...sp,
+        segments: sp.segments.map((s) => {
+          const out = { ...s };
+          for (const k of ['p0', 'p1', 'p2', 'p3']) if (s[k]) out[k] = m(s[k]);
+          return out;
+        }),
+      })),
+    };
+  }
+
+  function report() {
+    const glyphCount = state.lines.reduce((n, l) => n + l.metrics.glyphs.length, 0);
+    const segs =
+      state.lines.reduce((n, l) => n + l.path.subpaths.reduce((m, sp) => m + sp.segments.length, 0), 0) +
+      (state.primitives ?? []).reduce((n, p) => n + p.subpaths.reduce((m, sp) => m + sp.segments.length, 0), 0);
+    const missing = [...new Set(state.lines.flatMap((l) => l.metrics.missing))];
+    txtStatus.textContent = missing.length ? `not in the font: ${missing.join(' ')}` : `${glyphCount} glyphs`;
+    panel.setReadout(
+      'info',
+      [
+        `${glyphCount} glyphs · ${segs} segments · ${state.ms.toFixed(1)} ms`,
+        state.lines.length ? `widest line advance ${Math.max(...state.lines.map((l) => l.metrics.advance)).toFixed(3)}` : '',
+        `coverage: ${Shapes.glyphCoverage().length} characters`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+  }
+
+  const A = Shapes.AXES;
+  const ax = (id, label, step) => ({
+    type: 'slider', id, label,
+    min: A[id].range[0], max: A[id].range[2], step, value: A[id].range[1],
+    fmt: (v) => v.toFixed(step < 1 ? 2 : 0),
+  });
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'select', id: 'sample', label: 'Sample', options: Object.keys(SAMPLES), value: 'Alphabet' },
+      { type: 'slider', id: 'weight', label: 'Stroke weight', min: 0, max: 0.3, step: 0.005, value: 0.09, fmt: (v) => v.toFixed(3) },
+      { type: 'group', label: 'Metrics' },
+      ax('width', 'Width', 0.01),
+      ax('capHeight', 'Cap height', 0.01),
+      ax('exHeight', 'x-height', 0.01),
+      ax('ascender', 'Ascender', 0.01),
+      ax('descender', 'Descender', 0.01),
+      ax('slant', 'Slant', 1),
+      ax('tracking', 'Tracking', 0.01),
+      { type: 'toggle', id: 'monospace', label: 'Monospace', value: false },
+      { type: 'group', label: 'Shared feature axes' },
+      ax('topProportion', 'Waist', 0.01),
+      ax('innerProportion', 'Counter', 0.01),
+      ax('roundingClosed', 'Rounding (closed)', 0.01),
+      ax('roundingOpen', 'Rounding (open)', 0.01),
+      ax('cornerSharpness', 'Corner sharpness', 0.01),
+      ax('terminalCut', 'Terminal cut', 1),
+      ax('serif', 'Serif', 0.01),
+      ax('overshoot', 'Overshoot', 0.001),
+      ax('misc1', 'misc1 (a/g storey)', 0.01),
+      { type: 'group', label: 'View' },
+      { type: 'toggle', id: 'outline', label: 'Show centerlines', value: false },
+      { type: 'toggle', id: 'guides', label: 'Show baselines', value: true },
+      { type: 'group', label: 'Result' },
+      { type: 'readout', id: 'info', label: '' },
+    ],
+    (id) => {
+      if (id === 'sample') {
+        state.text = SAMPLES[panel.get('sample')];
+        txtInput.value = state.text;
+      }
+      if (id === 'outline' || id === 'guides') {
+        stage.render();
+        return;
+      }
+      rebuild();
+    },
+  );
+
+  txtInput.addEventListener('change', () => {
+    state.text = txtInput.value;
+    rebuild();
+  });
+
+  txtInput.value = state.text;
+  rebuild();
+</script>
