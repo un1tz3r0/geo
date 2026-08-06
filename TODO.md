@@ -481,12 +481,12 @@ declaring `closed: true` over three sides of a square — exactly the latent inc
 `validatePath` now catches. The corpus needed **no change**, because it encodes `d`
 strings and observables rather than the internal value model.
 
-## Phase 13.6 — F22 typed geometry attributes (planned 2026-08-05, per user) — NEXT
+## Phase 13.6 — F22 typed geometry attributes (U1–U3 ✅, U4–U6 open)
 Change **C**: an explicitly *typed*, arbitrarily *named* attribute system on geometry
 components, in the spirit of Blender's attribute domains and USD primvars. Additive and
 non-breaking, so it lands on main; it also de-risks change **B** by showing empirically
 how much vertex-domain data real operations need. Items **U1–U6**.
-- [ ] U1: `core/attributes.js` — the value model. An attribute declares a **domain**
+- [x] U1: `core/attributes.js` — the value model. An attribute declares a **domain**
       (`path | subpath | segment | vertex`) and a **type**. The type that matters is the
       *covariance class* — how the value behaves under a map — not its storage width:
       `invariant` (ids, tags, colors), `length` (×σ; **undefined** under anisotropy),
@@ -494,11 +494,18 @@ how much vertex-domain data real operations need. Items **U1–U6**.
       (inverse transpose), `side` (**flips under mirror**). Plus a propagation rule for
       the non-transform ops: `constant | linear-in-t | recompute | drop-on-merge |
       pick-first`, applied at `splitAt`, `cutPath` and boolean rechaining + tests
-- [ ] U2: retire `LENGTH_META_KEYS` from `affine.js` — the hardcoded six-string closed
+- [x] U2: `transformAttribute`/`transformAttributes` in `affine.js` — one switch over the
+      covariance class, wired into `transformSegment`/`transformSubpath`/`transformPath`
+      for all three domains. `LENGTH_META_KEYS` and `transformMeta` are **marked legacy**
+      rather than deleted, since the existing producers still write untyped `meta`; they
+      go with the U5 migration. Two results the typing gets right for free: an *area*
+      needs no similarity (×|det| under any affine, unlike a length), and a *side* flips
+      under a mirror
+- [ ] U2b: retire `LENGTH_META_KEYS` from `affine.js` — the hardcoded six-string closed
       world becomes a lookup on the declared type, and user-defined attributes get the
       same treatment for free. The F14 anisotropy policy (drop rather than guess) stays,
       now as a property of the `length` class + tests
-- [ ] U3: resolve **D-B** as an attribute rather than a special-case field: interior side
+- [x] U3: resolved **D-B** as an attribute rather than a special-case field: interior side
       is `{domain:'subpath', type:'side'}`, which flips under a mirror **by
       construction** — the bug a hand-rolled version forgets. Set it wherever an
       operation opens a closed path; consume it in `offsetPath`/normal-driven callers

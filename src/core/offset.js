@@ -33,6 +33,7 @@ import {
 import { withMeta } from './segment.js';
 import { arcCenter } from './arc.js';
 import { subpath, path } from './path.js';
+import { outwardSign, inheritInteriorSide } from './area.js';
 import { fitCubicChain, CHECK_TS } from './fitcurve.js';
 import { vec2, add, scale, sub, cross, dist } from './vec2.js';
 import { eq, EPS, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
@@ -218,8 +219,18 @@ export function offsetSubpath(sp, d, opts = {}) {
 export function offsetPath(pth, d, opts = {}) {
   const out = [];
   for (const sp of pth.subpaths) {
-    const o = offsetSubpath(sp, d, opts);
-    if (o !== null) out.push(o);
+    // `outward` (F22) reads the subpath's interior side and picks the sign that moves
+    // away from it, so a positive distance grows the shape whichever way its boundary
+    // happens to run. For a closed subpath the side comes from its orientation; for an
+    // open one it comes from the `interiorSide` attribute an earlier operation left
+    // behind. Unknown side falls back to the raw left-normal convention.
+    let signed = d;
+    if (opts.outward) {
+      const s = outwardSign(sp);
+      if (s !== null) signed = d * s; // positive d grows the shape, negative shrinks it
+    }
+    const o = offsetSubpath(sp, signed, opts);
+    if (o !== null) out.push(inheritInteriorSide(o, sp));
   }
   return path(out, { fillRule: pth.fillRule });
 }

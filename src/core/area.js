@@ -121,3 +121,80 @@ export function pathArea(pth) {
   for (const sp of pth.subpaths) sum += subpathArea(sp);
   return sum;
 }
+
+// --- interior side (F22, resolves open decision D-B) -------------------------------------
+//
+// Which side of a subpath was the *inside*. For a closed subpath this is derivable —
+// signed area gives the orientation, and the left normal points inward exactly when the
+// boundary runs counter-clockwise. For an **open** subpath it is not derivable at all:
+// winding says nothing about an open curve, so once an operation opens a closed path the
+// fact is lost unless it is carried.
+//
+// It is carried as a typed attribute rather than in `meta`, deliberately. `meta` is
+// documented as advisory and is stripped wholesale by the boolean engine and `cutPath`,
+// which is exactly where this must survive; and as a `side`-typed attribute it flips
+// under a mirror by construction, which is the rule a hand-written field forgets.
+
+import { SIDE, side as sideAttr, withAttrs, attrsOf } from './attributes.js';
+
+/** Conventional attribute name for the interior side of a subpath. */
+export const INTERIOR_SIDE = 'interiorSide';
+
+/**
+ * Which side of the subpath its interior lies on: `'left'`, `'right'`, or `null` when
+ * unknown (an open subpath carrying no attribute).
+ *
+ * A closed subpath answers from its own orientation and ignores any stored attribute —
+ * the geometry is the ground truth, and a stale tag must not override it.
+ *
+ * @param {object} sp  Subpath
+ * @returns {'left'|'right'|null}
+ */
+export function interiorSideOf(sp) {
+  if (sp.segments.length === 0) return null;
+  if (sp.closed) {
+    const a = subpathArea(sp);
+    if (a === 0) return null;
+    // Left normal is perp = +90° CCW, so a CCW boundary (positive area) has its interior
+    // on the left.
+    return a > 0 ? 'left' : 'right';
+  }
+  const stored = attrsOf(sp)[INTERIOR_SIDE];
+  return stored && stored.type === SIDE ? stored.value : null;
+}
+
+/**
+ * Tag a subpath's interior side. Used by operations that open a closed path, so the
+ * information survives the loss of closure.
+ * @param {object} sp  Subpath
+ * @param {'left'|'right'|null} value  `null` removes the tag
+ * @returns {object} a new Subpath
+ */
+export function withInteriorSide(sp, value) {
+  return withAttrs(sp, { [INTERIOR_SIDE]: value === null ? undefined : sideAttr(value) });
+}
+
+/**
+ * Carry the interior side of `from` onto `to` — for an operation that produces open
+ * geometry from a (possibly closed) input. A no-op when the source side is unknown.
+ * @returns {object} a new Subpath
+ */
+export function inheritInteriorSide(to, from) {
+  const s = interiorSideOf(from);
+  return s === null ? to : withInteriorSide(to, s);
+}
+
+/**
+ * The sign of the offset distance that moves *outward* (away from the interior), or
+ * `null` when the interior side is unknown.
+ *
+ * Positive offset displaces along the left normal, so outward is +1 when the interior is
+ * on the right and −1 when it is on the left.
+ * @param {object} sp  Subpath
+ * @returns {1|-1|null}
+ */
+export function outwardSign(sp) {
+  const s = interiorSideOf(sp);
+  if (s === null) return null;
+  return s === 'left' ? -1 : 1;
+}

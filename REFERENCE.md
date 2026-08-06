@@ -189,6 +189,41 @@ unaffected by F21.
   fraction u ∈ [0, 1] of whichever total applies. Out-of-range `s` clamps (matching
   `tAtLength`); `null` when there is nothing to walk. Same record shape as `samplePath`.
 
+## Typed geometry attributes (F22)
+
+Named, typed data on a `path`, `subpath`, or `segment` — whichever object holds the
+`attrs` map. The type is the **covariance class**: how the value behaves under a
+transform. Constructors are namespaced (`Attr.length(4)`) because `length`, `point`,
+`normal` and `area` would collide at the top level.
+
+- `attr(type, value, {propagate?}) → {type, value, propagate}` — validates the type, the
+  value's shape, and the propagation rule. Shorthands: `Attr.invariant`, `Attr.length`,
+  `Attr.area`, `Attr.angle`, `Attr.direction`, `Attr.point`, `Attr.vector`, `Attr.normal`,
+  `Attr.side`.
+- `withAttrs(obj, {name: attr, …}) → obj` — merge onto a copy; `undefined` removes an
+  entry; bare (untyped) values are refused. `attrsOf(obj)`, `valuesOf(attrs)`, `isAttr(x)`.
+- Covariance: `invariant` unchanged · `length` ×σ under a similarity, **dropped** under
+  anisotropy · `area` ×|det| under **any** affine · `angle` (subtended) similarity-only,
+  sign flips under a mirror · `direction` (absolute) always maps · `point` full affine ·
+  `vector` linear part · `normal` inverse transpose · `side` flips under a mirror.
+- `propagate ∈ {Attr.CONSTANT, Attr.DROP}` — survival through a cut or rechain, a separate
+  axis from covariance. `propagateThroughCut(attrs)` applies it.
+- `transformAttribute(a, m, cls?) → attr | undefined` — `undefined` means the map destroyed
+  the value's meaning. `transformAttributes(attrs, m, cls?) → {attrs, dropped[]}`.
+  `transformSegment`/`transformSubpath`/`transformPath` apply these automatically.
+
+### Interior side (resolves D-B)
+
+- `interiorSideOf(sp) → 'left' | 'right' | null` — for a **closed** subpath, derived from
+  signed area (geometry outranks any stored tag); for an **open** one, read from the
+  `interiorSide` attribute, or `null` if never recorded.
+- `withInteriorSide(sp, side|null) → Subpath`, `inheritInteriorSide(to, from) → Subpath` —
+  for operations that open a closed path and must not lose which side was inside.
+- `outwardSign(sp) → 1 | -1 | null` — the offset sign that moves away from the interior.
+- `offsetPath(path, d, {outward: true})` — positive `d` grows the shape, negative shrinks
+  it, regardless of boundary direction. Without it the raw left-normal convention applies,
+  and the two orientations of the same square offset opposite ways.
+
 ## Affine transforms (F14)
 
 Value type `{a, b, c, d, e, f}` in SVG `matrix()` order: `x' = a·x + c·y + e`,

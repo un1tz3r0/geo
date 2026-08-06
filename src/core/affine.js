@@ -26,6 +26,7 @@ import { line, quad, cubic, arc, withMeta, LINE, QUAD, CUBIC, ARC } from './segm
 import { arcCenter } from './arc.js';
 import { subpath, path } from './path.js';
 import { eq, EPS } from './tolerance.js';
+import * as Attrs from './attributes.js';
 
 /**
  * Construct an affine transform.
@@ -263,7 +264,15 @@ export function isAffine(m) {
 // wrong number for a later unfillet/unstroke pass to trust, we drop the length fields and
 // record that we did.
 
-/** Meta keys whose values are lengths in path units (numbers or arrays of numbers). */
+/**
+ * Meta keys whose values are lengths in path units.
+ *
+ * **Legacy.** This hardcoded closed-world list is exactly what F22's typed attributes
+ * replace: it cannot describe a length this library has not heard of, and a producer that
+ * invents a new key silently gets the wrong answer. It stays only while the existing
+ * producers still write untyped `meta`; they migrate to `attrs` in U5 and this goes with
+ * them. New code should use `transformAttributes` below.
+ */
 const LENGTH_META_KEYS = new Set(['radius', 'd', 'distances', 'tolerance', 'width', 'halfWidth']);
 
 function scaleMetaValue(v, s) {
@@ -293,6 +302,80 @@ export function transformMeta(meta, s) {
   }
   if (dropped) out.lengthsDropped = 'non-similarity transform';
   return out;
+}
+
+// --- typed attributes under transform (F22) ----------------------------------------------
+//
+// The covariance class *is* the rule. One switch, one place — which is the whole argument
+// for the design: a bespoke `meta` special case scattered through thirty producers does
+// not transpile to the other target languages, and this does.
+//
+// Two results here are easy to get wrong by hand and fall out for free from typing:
+// an **area** is well defined under *any* invertible affine (it scales by |det|, no
+// similarity requirement, unlike a length), and a **side** flips under a mirror — without
+// which a reflected path would offset inward where it used to offset outward.
+
+/**
+ * Transform one typed attribute. Returns `undefined` when the map destroys the value's
+ * meaning — a length under anisotropy has no correct scalar image, and inventing one
+ * would be trusted downstream.
+ * @param {{type:string, value:*}} a
+ * @param {object} m  affine
+ * @param {object} [cls]  precomputed `classify(m)`, to avoid redoing it per attribute
+ * @returns {object|undefined}
+ */
+export function transformAttribute(a, m, cls = classify(m)) {
+  switch (a.type) {
+    case Attrs.INVARIANT:
+      return a;
+    case Attrs.LENGTH:
+      // Only a similarity has a single stretch factor. Under anisotropy the offset disc
+      // that a length describes maps to an ellipse; no scalar is right.
+      return cls.scale === null ? undefined : { ...a, value: a.value * cls.scale };
+    case Attrs.AREA:
+      // Areas need no similarity: every affine multiplies area by |det| exactly.
+      return { ...a, value: a.value * Math.abs(cls.determinant) };
+    case Attrs.ANGLE:
+      // A subtended angle survives a similarity (mirrored, its sign flips) but not a
+      // skew or anisotropic scale, which change angles non-uniformly.
+      if (cls.scale === null) return undefined;
+      return cls.mirror ? { ...a, value: -a.value } : a;
+    case Attrs.DIRECTION: {
+      // An absolute direction is a vector's angle, and a vector maps under any
+      // invertible affine — so this one never needs dropping.
+      const v = applyVector(m, vec2(Math.cos(a.value), Math.sin(a.value)));
+      return { ...a, value: Math.atan2(v.y, v.x) };
+    }
+    case Attrs.POINT:
+      return { ...a, value: applyPoint(m, a.value) };
+    case Attrs.VECTOR:
+      return { ...a, value: applyVector(m, a.value) };
+    case Attrs.NORMAL:
+      return { ...a, value: applyNormal(m, a.value) };
+    case Attrs.SIDE:
+      return cls.mirror ? { ...a, value: Attrs.flipSide(a.value) } : a;
+    default:
+      throw new TypeError(`transformAttribute: unknown type ${a && a.type}`);
+  }
+}
+
+/**
+ * Transform an `attrs` map, dropping the entries the map destroys and recording which.
+ * @param {object|undefined} attrs
+ * @param {object} m  affine
+ * @param {object} [cls]  precomputed `classify(m)`
+ * @returns {{attrs: object|undefined, dropped: string[]}}
+ */
+export function transformAttributes(attrs, m, cls = classify(m)) {
+  if (!attrs) return { attrs: undefined, dropped: [] };
+  const out = {};
+  const dropped = [];
+  for (const [k, a] of Object.entries(attrs)) {
+    const mapped = transformAttribute(a, m, cls);
+    if (mapped === undefined) dropped.push(k);
+    else out[k] = mapped;
+  }
+  return { attrs: Object.keys(out).length ? out : undefined, dropped };
 }
 
 // --- geometry ---------------------------------------------------------------------------
@@ -398,19 +481,34 @@ export function transformSegment(seg, m, opts = {}) {
     default:
       throw new TypeError(`transformSegment: unknown segment type ${seg && seg.type}`);
   }
-  if (seg.meta === undefined) return out;
   const mode = opts.meta ?? 'auto';
+
+  // Typed attributes (F22): each carries its own covariance class, so this needs no
+  // per-key knowledge and works for attributes this library has never seen.
+  if (seg.attrs !== undefined && mode !== 'drop') {
+    const next =
+      mode === 'keep' ? seg.attrs : transformAttributes(seg.attrs, m, classify(m)).attrs;
+    if (next !== undefined) out.attrs = next;
+  }
+
+  if (seg.meta === undefined) return out;
   if (mode === 'drop') return out;
   if (mode === 'keep') return withMeta(out, seg.meta);
   return withMeta(out, transformMeta(seg.meta, classify(m).scale));
 }
 
-/** Transform every segment of a subpath, preserving `closed`. */
+/** Transform every segment of a subpath, preserving `closed` and its own attributes. */
 export function transformSubpath(sp, m, opts = {}) {
-  return subpath(
+  const out = subpath(
     sp.segments.map((seg) => transformSegment(seg, m, opts)),
     { closed: sp.closed },
   );
+  const mode = opts.meta ?? 'auto';
+  if (sp.attrs !== undefined && mode !== 'drop') {
+    const next = mode === 'keep' ? sp.attrs : transformAttributes(sp.attrs, m, classify(m)).attrs;
+    if (next !== undefined) out.attrs = next;
+  }
+  return out;
 }
 
 /**
@@ -422,8 +520,14 @@ export function transformSubpath(sp, m, opts = {}) {
  * @param {{meta?: 'auto'|'keep'|'drop'}} [opts]
  */
 export function transformPath(pth, m, opts = {}) {
-  return path(
+  const out = path(
     pth.subpaths.map((sp) => transformSubpath(sp, m, opts)),
     { fillRule: pth.fillRule },
   );
+  const mode = opts.meta ?? 'auto';
+  if (pth.attrs !== undefined && mode !== 'drop') {
+    const next = mode === 'keep' ? pth.attrs : transformAttributes(pth.attrs, m, classify(m)).attrs;
+    if (next !== undefined) out.attrs = next;
+  }
+  return out;
 }

@@ -679,6 +679,87 @@ multi-subpath path is one continuous parameterization (`{subpath}` restricts,
 out-of-range `s` clamps rather than throwing, matching `tAtLength`. The returned record is
 `samplePath`'s, so the two interchange downstream.
 
+## Typed geometry attributes (Phase 13.6, F22)
+
+`src/core/attributes.js`. Arbitrarily *named*, explicitly *typed* data attached to
+geometry — Blender's attribute domains and USD primvars, in 2D. The type is not about
+storage width. It is about **covariance**: how the value must behave when the geometry it
+rides on is transformed. Declare that a number is a length and every operation knows what
+to do with it, *including for attributes this library has never heard of* — which is
+precisely what the hardcoded `LENGTH_META_KEYS` set it replaces could not do.
+
+### Values are self-describing
+
+An attribute is `{type, value, propagate}` stored inline in an `attrs` map on the object
+it belongs to, rather than a bare value plus a registry saying what it means. Two reasons,
+both about the port:
+
+- A tagged union maps directly onto a Rust/C++ enum. A global registry does not — it
+  becomes ambient mutable state in every target language.
+- `transformSegment(seg, m)` needs no external context. A segment carries everything
+  required to transform it correctly, keeping the value model closed under copying, which
+  is the project's "always a copy" contract.
+
+### The covariance table
+
+| class | under a map | note |
+|---|---|---|
+| `invariant` | unchanged | ids, tags, colors, provenance |
+| `length` | ×σ under a similarity; **dropped** otherwise | no scalar is correct under anisotropy |
+| `area` | ×\|det\| under **any** invertible affine | needs no similarity — unlike a length |
+| `angle` (subtended) | preserved by similarities; sign flips under a mirror | dropped under skew |
+| `direction` (absolute) | angle of the mapped unit vector | never needs dropping |
+| `point` | full affine | |
+| `vector` | linear part | |
+| `normal` | **inverse transpose** | |
+| `side` | **flips under a mirror** | |
+
+Two rows are easy to get wrong by hand and fall out for free once the type is declared.
+An **area** is well defined under a skew even though a length is not (a skew preserves
+area exactly). And a **side** flips under a reflection — without which a mirrored path
+would offset inward where it used to offset outward.
+
+Propagation through *structural* change (cutting, rechaining) is a separate axis from
+covariance: `constant` (the default) or `drop`. Interpolating a value along a segment
+needs per-endpoint storage, which needs the vertex domain — it arrives with change B
+rather than being guessed at now.
+
+### Domains
+
+An attribute lives on whichever object holds its `attrs` map: `path`, `subpath`, or
+`segment`. The `vertex` domain is deliberately absent — junctions have no object of their
+own yet, and inventing a home here would prejudge the vertex-model work. Adding it is
+additive.
+
+### Resolving D-B: interior side
+
+The open question was where to record which side of a path was the inside, so that
+operations producing an open path from a closed one do not lose it. The original objection
+to `meta` stands — it is documented as advisory and is stripped wholesale by the boolean
+engine and `cutPath`, which is exactly where this must survive. But a typed attribute is
+not `meta`, and it answers the objection outright rather than working around it.
+
+So interior side is `{domain: 'subpath', type: 'side'}` under the conventional name
+`interiorSide` (`src/core/area.js`), with three consequences worth stating:
+
+- For a **closed** subpath it is *derived* from signed area, and the geometry outranks any
+  stored tag — a stale attribute must never override what the winding actually says.
+- For an **open** subpath it is genuinely unrecoverable, so it must be carried; that is
+  the whole reason the attribute exists.
+- It flips under a mirror **by construction**, because it is `side`-typed.
+
+`offsetPath(path, d, {outward: true})` is the consumer: positive `d` grows the shape and
+negative shrinks it, whichever way the boundary happens to run. Without it the raw
+left-normal convention applies and the two orientations of the same square offset in
+opposite directions — which is the ambiguity the attribute removes.
+
+### Migration
+
+`meta` is not deleted. It survives as *provenance attributes* of class `invariant`, which
+is where its advisory rule always applied and still holds. The existing producers still
+write untyped `meta`; `LENGTH_META_KEYS` and `transformMeta` stay only until U5 migrates
+them, and are marked legacy in the source.
+
 ## SVG document model (Phase 14, F15) — planned
 
 New tree `src/svg/`, and the first deliberate breach of two founding constraints: it

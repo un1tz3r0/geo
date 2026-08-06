@@ -110,6 +110,13 @@ export {
 } from './core/distance.js';
 export { samplePath, nodeNormals, pathLength, pointAtLength } from './core/sample.js';
 
+// --- typed geometry attributes (F22) ---
+// Namespace-only for the per-type constructors: `Attr.length(4)`, `Attr.side('left')`.
+// They are deliberately not hoisted to the top level — `length`, `point`, `normal` and
+// `area` would all collide with existing exports or with the SVG layer's length parser.
+export * as Attr from './core/attributes.js';
+export { attr, withAttrs, attrsOf, valuesOf, isAttr } from './core/attributes.js';
+
 // --- affine transforms (F14) ---
 // `Affine` namespace (Affine.compose, Affine.invert, …) plus top-level essentials.
 export * as Affine from './core/affine.js';
@@ -136,6 +143,8 @@ export {
   transformSegment,
   transformSubpath,
   transformPath,
+  transformAttribute,
+  transformAttributes,
 } from './core/affine.js';
 
 // --- offset / stroke (F5) ---
@@ -160,7 +169,17 @@ export { cutPath } from './core/cut.js';
 export { booleanPath, union, intersection, difference, xor, simplify } from './core/boolean.js';
 
 // --- area / fill-between (F8) ---
-export { pathArea, subpathArea, segmentArea } from './core/area.js';
+export {
+  pathArea,
+  subpathArea,
+  segmentArea,
+  // interior side (F22, resolves D-B)
+  INTERIOR_SIDE,
+  interiorSideOf,
+  withInteriorSide,
+  inheritInteriorSide,
+  outwardSign,
+} from './core/area.js';
 export { fillBetween, areaBetween } from './core/between.js';
 
 // --- spiro splines (F9) ---

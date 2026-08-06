@@ -8,6 +8,42 @@ are not retro-labelled, because those releases never happened.
 
 ## Unreleased
 
+### Added
+- **F22 — typed geometry attributes** (`src/core/attributes.js`), items U1–U3. Named,
+  explicitly typed data on a `path`, `subpath` or `segment`, in the spirit of Blender's
+  attribute domains and USD primvars.
+  - The type is the **covariance class**, not a storage width: `invariant`, `length`,
+    `area`, `angle`, `direction`, `point`, `vector`, `normal`, `side`. Declare that a
+    number is a length and every operation handles it correctly — including attributes
+    this library has never heard of, which the hardcoded `LENGTH_META_KEYS` set could not
+    do.
+  - Values are **self-describing** (`{type, value, propagate}` stored inline) rather than
+    bare values plus a registry: a tagged union ports to a Rust/C++ enum, ambient mutable
+    state does not, and `transformSegment` needs no external context.
+  - Two rules the typing gets right for free: an **area** scales by |det| under *any*
+    invertible affine — no similarity needed, unlike a length — and a **side** flips under
+    a mirror, without which a reflected path would offset inward where it offset outward.
+  - `transformAttribute` / `transformAttributes` return what they had to drop rather than
+    inventing a value; wired into `transformSegment`/`transformSubpath`/`transformPath`
+    across all three domains.
+  - Propagation through cuts and rechaining (`CONSTANT` / `DROP`) is a separate axis from
+    covariance. Interpolation along a segment needs per-endpoint storage, so it waits for
+    the vertex domain rather than being guessed at.
+- **Interior side** (`src/core/area.js`) — resolves open decision **D-B** as a `side`-typed
+  attribute rather than a special-case field, since a typed attribute answers the original
+  objection (that `meta` is advisory and stripped by the boolean engine) outright.
+  - `interiorSideOf(sp)` derives it from signed area for a **closed** subpath, with the
+    geometry outranking any stored tag; for an **open** subpath it is genuinely
+    unrecoverable and is read from the carried attribute.
+  - `withInteriorSide`, `inheritInteriorSide`, `outwardSign`, and
+    `offsetPath(p, d, {outward: true})` — positive `d` grows the shape and negative
+    shrinks it whichever way the boundary runs. Without it the two orientations of the
+    same square offset in opposite directions.
+  - 653 tests passing.
+- `meta` is unchanged and not deprecated: it survives as provenance attributes of class
+  `invariant`. `LENGTH_META_KEYS` and `transformMeta` are marked legacy in the source and
+  removed when the producers migrate (U5).
+
 ### Changed
 - **F21 — the closing segment is explicit.** A closed subpath's segments now form the
   whole loop: `Z`'s straight line is materialized as a real segment at parse time, and

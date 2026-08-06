@@ -437,3 +437,47 @@ test('every operation emits structurally well-formed paths (F21)', () => {
     assert.deepEqual(validatePath(s.centerline), [], 'unstroke centerline');
   }
 });
+
+test('public API exposes typed attributes and interior side (Phase 13.6, F22)', () => {
+  for (const name of [
+    'Attr',
+    'attr',
+    'withAttrs',
+    'attrsOf',
+    'valuesOf',
+    'isAttr',
+    'transformAttribute',
+    'transformAttributes',
+    'interiorSideOf',
+    'withInteriorSide',
+    'inheritInteriorSide',
+    'outwardSign',
+    'INTERIOR_SIDE',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { Attr, withAttrs, transformPath, parsePath, scaling, interiorSideOf, offsetPath } = api;
+
+  // A length scales under a similarity and is dropped under anisotropy; a side flips
+  // under a mirror. Both through the public surface.
+  const p = parsePath('M0 0 L10 0 L10 10 Z');
+  const tagged = {
+    ...p,
+    subpaths: [withAttrs(p.subpaths[0], { w: Attr.length(4), tag: Attr.invariant('x') })],
+  };
+  const scaled = transformPath(tagged, scaling(3));
+  assert.equal(scaled.subpaths[0].attrs.w.value, 12);
+  const sheared = transformPath(tagged, scaling(2, 5));
+  assert.equal('w' in sheared.subpaths[0].attrs, false);
+  assert.equal(sheared.subpaths[0].attrs.tag.value, 'x');
+
+  // Interior side is derived for closed subpaths and drives `outward` offsetting.
+  const ccw = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const cw = parsePath('M0 0 L0 10 L10 10 L10 0 Z');
+  assert.equal(interiorSideOf(ccw.subpaths[0]), 'left');
+  assert.equal(interiorSideOf(cw.subpaths[0]), 'right');
+  for (const sq of [ccw, cw]) {
+    const grown = offsetPath(sq, 2, { outward: true, join: 'miter' });
+    assert.ok(Math.abs(api.pathArea(grown)) > 100, 'outward always grows');
+  }
+});
