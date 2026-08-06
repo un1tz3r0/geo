@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vec2, dot, len } from '../../src/core/vec2.js';
 import { arcLength, arcLengthTo, tAtLength, line } from '../../src/core/segment.js';
-import { samplePath, nodeNormals } from '../../src/core/sample.js';
+import { samplePath, nodeNormals, pathLength, pointAtLength } from '../../src/core/sample.js';
 import { nearestPointToPath } from '../../src/core/nearest.js';
 import { subpath, path } from '../../src/core/path.js';
 import { parsePath } from '../../src/io/svg.js';
@@ -129,4 +129,78 @@ test('nodeNormals: 180° cusp falls back to perp(tangentIn)', () => {
   assert.ok(Math.abs(len(cusp.normal) - 1) <= 1e-9);
   // perp of tIn = perp(+x) — the documented fallback.
   assert.ok(Math.abs(cusp.normal.x) <= 1e-12);
+});
+
+// --- path-global arc-length parameterization (point along path) ------------------------
+
+test('pathLength sums subpaths and includes the implicit closing chord', () => {
+  assert.ok(Math.abs(pathLength(parsePath('M0 0 L3 0 L3 4')) - 7) < 1e-9);
+  // closed triangle: the Z chord (5) counts toward the boundary length
+  assert.ok(Math.abs(pathLength(parsePath('M0 0 L3 0 L3 4 Z')) - 12) < 1e-9);
+  // two subpaths accumulate
+  assert.ok(Math.abs(pathLength(parsePath('M0 0 L3 0 M10 0 L10 4')) - 7) < 1e-9);
+  // and can be restricted to one
+  const two = parsePath('M0 0 L3 0 M10 0 L10 4');
+  assert.ok(Math.abs(pathLength(two, { subpath: 0 }) - 3) < 1e-9);
+  assert.ok(Math.abs(pathLength(two, { subpath: 1 }) - 4) < 1e-9);
+});
+
+test('pointAtLength walks a polyline by arc length', () => {
+  const p = parsePath('M0 0 L10 0 L10 10');
+  const at = (s) => pointAtLength(p, s).point;
+  assert.deepEqual(at(0), { x: 0, y: 0 });
+  assert.ok(Math.abs(at(4).x - 4) < 1e-9 && Math.abs(at(4).y) < 1e-9);
+  assert.ok(Math.abs(at(10).x - 10) < 1e-9 && Math.abs(at(10).y) < 1e-9);
+  assert.ok(Math.abs(at(15).x - 10) < 1e-9 && Math.abs(at(15).y - 5) < 1e-9);
+  const end = pointAtLength(p, 20);
+  assert.ok(Math.abs(end.point.y - 10) < 1e-9);
+  assert.equal(end.segIndex, 1);
+});
+
+test('pointAtLength reports tangent and normal consistently with samplePath', () => {
+  const p = parsePath('M0 0 C2 6 8 6 10 0');
+  const total = pathLength(p);
+  for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+    const got = pointAtLength(p, u * total);
+    const want = samplePath(p, { count: 5 })[Math.round(u * 4)];
+    assert.ok(Math.hypot(got.point.x - want.point.x, got.point.y - want.point.y) < 1e-7);
+    assert.ok(Math.abs(got.tangent.x - want.tangent.x) < 1e-7);
+    assert.ok(Math.abs(got.normal.y - want.normal.y) < 1e-7);
+    assert.ok(Math.abs(len(got.tangent) - 1) < 1e-9);
+  }
+});
+
+test('pointAtLength crosses subpath boundaries in order', () => {
+  const p = parsePath('M0 0 L4 0 M100 0 L100 6');
+  assert.equal(pointAtLength(p, 2).subpathIndex, 0);
+  const across = pointAtLength(p, 7); // 4 into subpath 0, then 3 into subpath 1
+  assert.equal(across.subpathIndex, 1);
+  assert.ok(Math.abs(across.point.x - 100) < 1e-9 && Math.abs(across.point.y - 3) < 1e-9);
+  assert.ok(Math.abs(pathLength(p) - 10) < 1e-9);
+});
+
+test('the subpath option measures within one subpath only', () => {
+  const p = parsePath('M0 0 L4 0 M100 0 L100 6');
+  const got = pointAtLength(p, 3, { subpath: 1 });
+  assert.equal(got.subpathIndex, 1);
+  assert.ok(Math.abs(got.point.y - 3) < 1e-9);
+});
+
+test('normalized takes s as a fraction of the applicable total', () => {
+  const p = parsePath('M0 0 L4 0 M100 0 L100 6');
+  assert.ok(Math.abs(pointAtLength(p, 0.5, { normalized: true }).point.x - 100) < 1e-9);
+  const half = pointAtLength(p, 0.5, { subpath: 0, normalized: true });
+  assert.ok(Math.abs(half.point.x - 2) < 1e-9);
+});
+
+test('out-of-range arc length clamps rather than throwing', () => {
+  const p = parsePath('M0 0 L10 0');
+  assert.deepEqual(pointAtLength(p, -5).point, { x: 0, y: 0 });
+  assert.ok(Math.abs(pointAtLength(p, 1e6).point.x - 10) < 1e-9);
+});
+
+test('pointAtLength returns null when there is nothing to walk', () => {
+  assert.equal(pointAtLength(path([]), 0), null);
+  assert.equal(pointAtLength(path([subpath([])]), 0), null);
+  assert.equal(pointAtLength(parsePath('M0 0 L1 0'), 0, { subpath: 7 }), null);
 });

@@ -8,7 +8,7 @@
 // data. There is deliberately no mutable builder: fewer concepts, and a clean port to the
 // other target languages.
 
-import { startPoint, endPoint, boundingBox, line, reverseSegment } from './segment.js';
+import { startPoint, endPoint, boundingBox, reverseSegment } from './segment.js';
 import { EPS_COINCIDENT } from './tolerance.js';
 
 /** @typedef {'nonzero'|'evenodd'} FillRule */
@@ -56,25 +56,55 @@ export function subpathEnd(sp) {
 }
 
 /**
- * The implicit closing chord of a closed subpath, as a line segment — the straight
- * line SVG's `Z` draws from the last point back to the first. Returns null for open
- * subpaths, empty subpaths, and closed subpaths whose endpoints already coincide
- * (within EPS_COINCIDENT). Geometry operations that walk "the boundary" of a closed
- * subpath (sampling, node normals, nearest-point) must include this segment.
- * @returns {object | null}  a line segment or null
+ * Structural problems with a path, as human-readable strings (empty = well formed).
+ *
+ * Two invariants, both of which used to be unenforced conventions:
+ *
+ * 1. **Continuity** — consecutive segments meet: `endPoint(seg[i]) == startPoint(seg[i+1])`.
+ * 2. **Closure (F21)** — a closed subpath's segments form the *whole* loop, so its last
+ *    segment ends where its first begins. There is no implicit closing chord any more:
+ *    `Z`'s straight line is materialized at parse time, which is what lets a closing
+ *    segment be a curve, carry attributes, or state its own continuity.
+ *
+ * Deliberately a reporting function rather than a constructor check: `subpath` runs in
+ * hot loops (the boolean engine rechains constantly) and the project's stated model is
+ * that immutability and well-formedness are documented contracts, not runtime-enforced
+ * ones. Tests and debugging call this; production paths do not pay for it.
+ *
+ * @param {object} pth  Path
+ * @returns {string[]}
  */
-export function closingChord(sp) {
-  if (!sp.closed || sp.segments.length === 0) return null;
-  const s = subpathStart(sp);
-  const e = subpathEnd(sp);
-  if (Math.hypot(e.x - s.x, e.y - s.y) <= EPS_COINCIDENT) return null;
-  return line(e, s);
+export function validatePath(pth) {
+  const issues = [];
+  pth.subpaths.forEach((sp, si) => {
+    if (sp.segments.length === 0) return;
+    for (let i = 0; i + 1 < sp.segments.length; i++) {
+      const a = endPoint(sp.segments[i]);
+      const b = startPoint(sp.segments[i + 1]);
+      if (Math.hypot(a.x - b.x, a.y - b.y) > EPS_COINCIDENT) {
+        issues.push(
+          `subpath ${si}: segment ${i} ends at (${a.x}, ${a.y}) but segment ${i + 1} starts at (${b.x}, ${b.y})`,
+        );
+      }
+    }
+    if (sp.closed) {
+      const s = subpathStart(sp);
+      const e = subpathEnd(sp);
+      const gap = Math.hypot(e.x - s.x, e.y - s.y);
+      if (gap > EPS_COINCIDENT) {
+        issues.push(
+          `subpath ${si}: closed but its loop is open by ${gap} — a closed subpath's segments must form the whole loop`,
+        );
+      }
+    }
+  });
+  return issues;
 }
 
 /**
  * The same boundary traversed in the opposite direction: segment order and each
- * segment reversed. The closed flag is preserved (the implicit closing chord of the
- * reversal is the original chord reversed).
+ * segment reversed. The closed flag is preserved — since F21 the closing segment is
+ * part of the list, so reversal needs no special case for it.
  */
 export function reverseSubpath(sp) {
   const segments = sp.segments.map((seg) => reverseSegment(seg)).reverse();

@@ -19,40 +19,40 @@ import {
   tAtLength,
   startPoint,
 } from './segment.js';
-import { closingChord } from './path.js';
 import { EPS, EPS_COINCIDENT } from './tolerance.js';
 import { add, perp, normalize, len } from './vec2.js';
 
-// Boundary segments of a subpath: the explicit segments plus, for closed subpaths
-// whose ends don't already coincide, the implicit closing chord (SVG `Z` geometry).
-// A sample or node on the chord reports segIndex = sp.segments.length.
-function boundarySegments(sp) {
-  const chord = closingChord(sp);
-  return chord === null ? sp.segments : [...sp.segments, chord];
+// Owning segment for a cumulative arc length within one subpath: the first whose prefix
+// plus length reaches s (the last segment absorbs s = total).
+function locate(segs, lengths, total, s) {
+  let gi = 0;
+  let prefix = 0;
+  while (gi < segs.length - 1 && prefix + lengths[gi] < s - EPS * Math.max(1, total)) {
+    prefix += lengths[gi];
+    gi++;
+  }
+  return { segIndex: gi, prefix };
+}
+
+// The sample record at cumulative arc length s within one subpath's boundary segments.
+function sampleAt(segs, si, lengths, total, s) {
+  const { segIndex, prefix } = locate(segs, lengths, total, s);
+  const seg = segs[segIndex];
+  const t = tAtLength(seg, s - prefix);
+  return {
+    subpathIndex: si,
+    segIndex,
+    t,
+    s,
+    point: pointAt(seg, t),
+    tangent: tangentAt(seg, t),
+    normal: normalAt(seg, t),
+  };
 }
 
 // Sample one subpath at the given cumulative arc-length targets.
 function emitSamples(out, segs, si, lengths, total, targets) {
-  for (const s of targets) {
-    // Owning segment: first with prefix + length ≥ s (last segment absorbs s = total).
-    let gi = 0;
-    let prefix = 0;
-    while (gi < segs.length - 1 && prefix + lengths[gi] < s - EPS * Math.max(1, total)) {
-      prefix += lengths[gi];
-      gi++;
-    }
-    const seg = segs[gi];
-    const t = tAtLength(seg, s - prefix);
-    out.push({
-      subpathIndex: si,
-      segIndex: gi,
-      t,
-      s,
-      point: pointAt(seg, t),
-      tangent: tangentAt(seg, t),
-      normal: normalAt(seg, t),
-    });
-  }
+  for (const s of targets) out.push(sampleAt(segs, si, lengths, total, s));
 }
 
 /**
@@ -86,9 +86,7 @@ export function samplePath(pth, opts = {}) {
   for (let si = 0; si < pth.subpaths.length; si++) {
     const sp = pth.subpaths[si];
     if (!sp.segments.length) continue;
-    const segs = boundarySegments(sp);
-    const lengths = segs.map((seg) => arcLength(seg));
-    const total = lengths.reduce((a, b) => a + b, 0);
+    const { segs, lengths, total } = measure(sp);
 
     const targets = [];
     if (hasCount) {
@@ -110,9 +108,76 @@ export function samplePath(pth, opts = {}) {
   return out;
 }
 
+// Boundary segments of a subpath with their per-segment and total arc lengths.
+function measure(sp) {
+  const segs = sp.segments;
+  const lengths = segs.map((seg) => arcLength(seg));
+  return { segs, lengths, total: lengths.reduce((a, b) => a + b, 0) };
+}
+
+/**
+ * Total arc length of a path's boundary — the sum over subpaths, each including its
+ * closing segment when closed (the boundary contract in DESIGN).
+ *
+ * @param {object} pth  Path
+ * @param {{subpath?: number}} [opts]  restrict to one subpath by index
+ * @returns {number}
+ */
+export function pathLength(pth, opts = {}) {
+  const sps =
+    opts.subpath === undefined ? pth.subpaths : [pth.subpaths[opts.subpath]].filter(Boolean);
+  let total = 0;
+  for (const sp of sps) {
+    if (sp.segments.length) total += measure(sp).total;
+  }
+  return total;
+}
+
+/**
+ * The point at a given arc length along a path, with its tangent and normal.
+ *
+ * By default `s` runs over the *whole* path: subpaths are traversed in order and their
+ * lengths accumulate, so a two-subpath path is one continuous parameterization. Pass
+ * `subpath` to measure within a single subpath instead, or `normalized: true` to give
+ * `s` as a fraction u ∈ [0, 1] of whichever total applies.
+ *
+ * Out-of-range `s` clamps to the ends rather than throwing, matching the kernel's
+ * `tAtLength`. Returns the same record shape `samplePath` emits, so the two are
+ * interchangeable downstream. Returns null for a path with no segments at all.
+ *
+ * @param {object} pth  Path
+ * @param {number} s  arc length (or fraction, with `normalized`)
+ * @param {{subpath?: number, normalized?: boolean}} [opts]
+ * @returns {{subpathIndex, segIndex, t, s, point, tangent, normal} | null}
+ */
+export function pointAtLength(pth, s, opts = {}) {
+  const single = opts.subpath !== undefined;
+  const indices = single
+    ? [opts.subpath]
+    : pth.subpaths.map((_, i) => i).filter((i) => pth.subpaths[i].segments.length);
+  if (single && !(pth.subpaths[opts.subpath] && pth.subpaths[opts.subpath].segments.length)) {
+    return null;
+  }
+  if (indices.length === 0) return null;
+
+  const measured = indices.map((i) => ({ si: i, ...measure(pth.subpaths[i]) }));
+  const grand = measured.reduce((acc, m) => acc + m.total, 0);
+  let target = opts.normalized ? s * grand : s;
+  target = Math.min(Math.max(target, 0), grand);
+
+  // Walk to the owning subpath; the last one absorbs target = grand.
+  let k = 0;
+  while (k < measured.length - 1 && target > measured[k].total) {
+    target -= measured[k].total;
+    k++;
+  }
+  const m = measured[k];
+  return sampleAt(m.segs, m.si, m.lengths, m.total, Math.min(target, m.total));
+}
+
 /**
  * Per-junction tangents and bisector normals, walking the boundary segments (the
- * implicit closing chord included for closed subpaths). Open subpaths yield
+ * closing segment included for closed subpaths). Open subpaths yield
  * segments+1 nodes (both endpoints included); closed subpaths yield one node per
  * boundary segment, node 0 being the wrap-around junction into the first segment.
  * @param {object} pth  Path
@@ -123,7 +188,7 @@ export function nodeNormals(pth) {
   for (let si = 0; si < pth.subpaths.length; si++) {
     const sp = pth.subpaths[si];
     if (sp.segments.length === 0) continue;
-    const segs = boundarySegments(sp); // includes the closing chord when closed
+    const segs = sp.segments; // includes the closing segment when closed
     const n = segs.length;
     const nodeCount = sp.closed ? n : n + 1;
     for (let k = 0; k < nodeCount; k++) {

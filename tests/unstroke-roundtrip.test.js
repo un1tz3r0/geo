@@ -16,7 +16,6 @@ import { stroke } from '../src/core/stroke.js';
 import { simplify } from '../src/core/boolean.js';
 import { unstroke } from '../src/core/unstroke.js';
 import { pathBoundingBox } from '../src/core/path.js';
-import { boundarySegments } from '../src/core/cut.js';
 import { pointAt } from '../src/core/segment.js';
 import { nearestPointToPath } from '../src/core/nearest.js';
 import { rasterize } from '../src/raster/rasterize.js';
@@ -56,7 +55,7 @@ function xorFraction(a, b) {
 function deviation(a, b) {
   let worst = 0;
   for (const sp of a.subpaths) {
-    for (const seg of boundarySegments(sp)) {
+    for (const seg of sp.segments) {
       for (let i = 0; i <= 16; i++) {
         const q = nearestPointToPath(pointAt(seg, i / 16), b);
         if (q !== null) worst = Math.max(worst, q.dist);

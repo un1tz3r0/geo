@@ -6,7 +6,6 @@ import { subpath, path } from '../../src/core/path.js';
 import { parsePath } from '../../src/io/svg.js';
 import {
   cutPath,
-  boundarySegments,
   segmentSelfIntersections,
   cutSelfPath,
   pathSelfIntersects,
@@ -16,7 +15,7 @@ import { nearestPointToPath } from '../../src/core/nearest.js';
 // Boundary length including the implicit Z chord (the cut output materializes it).
 const totalLength = (pth) =>
   pth.subpaths.reduce(
-    (s, sp) => s + boundarySegments(sp).reduce((t, seg) => t + arcLength(seg), 0),
+    (s, sp) => s + sp.segments.reduce((t, seg) => t + arcLength(seg), 0),
     0,
   );
 

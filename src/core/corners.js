@@ -6,7 +6,7 @@
 // directions gate on the same measurements (how sharp, which way, how much room).
 //
 // The junction walk itself — including a closed subpath's wrap-around seam and its
-// implicit closing chord — already exists as `nodeNormals` (F3), so this builds on it
+// closing segment — already exists as `nodeNormals` (F3), so this builds on it
 // rather than re-deriving it. What is added is the turn measurement and the addressing a
 // treatment needs: *which two segments* meet here, in boundary-segment indices.
 //
@@ -14,7 +14,6 @@
 // segment to trim.
 
 import { nodeNormals } from './sample.js';
-import { boundarySegments } from './cut.js';
 import { subpathArea } from './area.js';
 import { subsegment, arcLength, startPoint, endPoint } from './segment.js';
 import { intersectSegments } from './intersections.js';
@@ -25,8 +24,8 @@ import { EPS, EPS_PARAM, EPS_TANGENT } from './tolerance.js';
  * Every corner of a path.
  *
  * Each corner reports the two boundary segments that meet there by index into
- * `boundarySegments(subpath)` — i.e. the same addressing the rest of the library uses,
- * where a closed subpath's implicit chord is `segments.length`. `inIndex` is the segment
+ * `subpath.segments` — i.e. the same addressing the rest of the library uses,
+ * over the subpath's segments, the closing one included. `inIndex` is the segment
  * arriving at the corner and `outIndex` the one leaving it; for the seam of a closed
  * subpath those wrap.
  *
@@ -53,7 +52,7 @@ export function pathCorners(pth, opts = {}) {
   const out = [];
   for (const node of nodeNormals(pth, opts)) {
     const sp = pth.subpaths[node.subpathIndex];
-    const n = boundarySegments(sp).length;
+    const n = sp.segments.length;
     // Free ends of an open subpath are not corners: `nodeNormals` reports them with the
     // incoming and outgoing tangent equal because there is only one segment there.
     if (!sp.closed && (node.nodeIndex === 0 || node.nodeIndex === n)) continue;

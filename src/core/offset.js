@@ -32,7 +32,7 @@ import {
 } from './segment.js';
 import { withMeta } from './segment.js';
 import { arcCenter } from './arc.js';
-import { closingChord, subpath, path } from './path.js';
+import { subpath, path } from './path.js';
 import { fitCubicChain, CHECK_TS } from './fitcurve.js';
 import { vec2, add, scale, sub, cross, dist } from './vec2.js';
 import { eq, EPS, EPS_COINCIDENT, FLATNESS } from './tolerance.js';
@@ -160,8 +160,8 @@ function joinAtCorner(a, b, corner, tIn, tOut, d, join, miterLimit) {
 /**
  * Offset a whole subpath by signed distance d (positive = left normal side).
  *
- * Walks the boundary segments (the implicit closing chord included for closed
- * subpaths), offsets each, and bridges consecutive chains at corners per `join`
+ * Walks the subpath's segments (which since F21 include the closing segment of a
+ * closed subpath), offsets each, and bridges consecutive chains at corners per `join`
  * ('round' default, 'miter' with `miterLimit`, 'bevel'). Closed subpaths join the
  * seam and stay closed; open subpaths get no end caps (see stroke for caps).
  * Returns null when every segment's offset collapses (or the subpath is empty).
@@ -181,8 +181,7 @@ export function offsetSubpath(sp, d, opts = {}) {
     throw new TypeError(`offsetSubpath: join must be one of ${JOINS.join(', ')}`);
   }
 
-  const chord = sp.closed ? closingChord(sp) : null;
-  const base = chord ? [...sp.segments, chord] : sp.segments;
+  const base = sp.segments;
   const entries = [];
   for (const seg of base) {
     const chain = offsetSegment(seg, d, tolerance);

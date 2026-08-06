@@ -66,7 +66,7 @@ export {
   subpathStart,
   subpathEnd,
   pathBoundingBox,
-  closingChord,
+  validatePath,
   reverseSubpath,
 } from './core/path.js';
 export { windingAt, containsPoint } from './core/winding.js';
@@ -108,7 +108,35 @@ export {
   oppositePoint,
   matchedRuns,
 } from './core/distance.js';
-export { samplePath, nodeNormals } from './core/sample.js';
+export { samplePath, nodeNormals, pathLength, pointAtLength } from './core/sample.js';
+
+// --- affine transforms (F14) ---
+// `Affine` namespace (Affine.compose, Affine.invert, …) plus top-level essentials.
+export * as Affine from './core/affine.js';
+export {
+  affine,
+  IDENTITY,
+  translation,
+  rotation,
+  scaling,
+  skewX,
+  skewY,
+  compose,
+  composeAll,
+  invert,
+  isInvertible,
+  determinant,
+  applyPoint,
+  applyVector,
+  applyNormal,
+  singularValues,
+  classify,
+  isAffine,
+  isShapePreserving,
+  transformSegment,
+  transformSubpath,
+  transformPath,
+} from './core/affine.js';
 
 // --- offset / stroke (F5) ---
 export { offsetSegment, offsetSubpath, offsetPath } from './core/offset.js';

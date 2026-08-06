@@ -12,6 +12,7 @@
 import { vec2 } from '../core/vec2.js';
 import { line, quad, cubic, arc, startPoint, LINE, QUAD, CUBIC, ARC } from '../core/segment.js';
 import { path } from '../core/path.js';
+import { EPS_COINCIDENT } from '../core/tolerance.js';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -217,6 +218,13 @@ export function parsePath(d) {
         break;
       }
       case 'Z': {
+        // The closing chord is *materialized* (Phase 13.5, F21): a closed subpath's
+        // segment list forms the whole loop, so `Z`'s straight line becomes a real
+        // segment rather than geometry implied by the `closed` flag. A chord shorter
+        // than EPS_COINCIDENT is still omitted — the loop already closes.
+        if (segs.length > 0 && Math.hypot(cx - sx, cy - sy) > EPS_COINCIDENT) {
+          segs.push(line(vec2(cx, cy), vec2(sx, sy)));
+        }
         endSub(true);
         cx = sx; cy = sy; prevCtrl = null;
         break;
@@ -262,7 +270,16 @@ export function serializePath(pth, opts = {}) {
     const start = startPoint(sp.segments[0]);
     out.push(`M ${fmt(start.x)} ${fmt(start.y)}`);
 
-    for (const seg of sp.segments) {
+    // `Z` *is* a straight line back to the start, so a closed subpath whose final
+    // segment is exactly that chord emits it as `Z` rather than `L … Z`. A closed
+    // subpath ending in a curve emits the curve and then `Z` (which closes a
+    // zero-length gap). Both forms reparse to the same segments — round-trip stays
+    // idempotent, and the canonical string stays the short one.
+    const last = sp.segments[sp.segments.length - 1];
+    const impliesZ = sp.closed && sp.segments.length > 1 && last.type === LINE;
+    const emitted = impliesZ ? sp.segments.slice(0, -1) : sp.segments;
+
+    for (const seg of emitted) {
       switch (seg.type) {
         case LINE:
           out.push(`L ${fmt(seg.p1.x)} ${fmt(seg.p1.y)}`);

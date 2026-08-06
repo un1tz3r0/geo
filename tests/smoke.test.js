@@ -38,12 +38,17 @@ test('public API exposes the Phase 0 surface', () => {
 test('a path can be constructed end-to-end through the public API', () => {
   const { vec2, line, subpath, path } = api;
   const p = path([
-    subpath([line(vec2(0, 0), vec2(1, 0)), line(vec2(1, 0), vec2(1, 1))], {
-      closed: true,
-    }),
+    subpath(
+      [
+        line(vec2(0, 0), vec2(1, 0)),
+        line(vec2(1, 0), vec2(1, 1)),
+        line(vec2(1, 1), vec2(0, 0)), // closed subpaths carry their whole loop (F21)
+      ],
+      { closed: true },
+    ),
   ]);
   assert.equal(p.subpaths.length, 1);
-  assert.equal(p.subpaths[0].segments.length, 2);
+  assert.equal(p.subpaths[0].segments.length, 3);
   assert.equal(p.fillRule, 'nonzero');
 });
 
@@ -266,7 +271,9 @@ test('public API exposes un-fillet / un-chamfer (Phase 11, H6–H8)', () => {
   const { parsePath, filletPath, unfilletPath, serializePath } = api;
   const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
   const back = unfilletPath(filletPath(square, { radius: 2 }));
-  assert.equal(serializePath(back), 'M 0 0 L 10 0 L 10 10 L 0 10 L 0 0 Z');
+  // The recovered closing edge is a real segment now (F21), and `Z` re-implies it, so
+  // the canonical string is the short form rather than `… L 0 0 Z`.
+  assert.equal(serializePath(back), 'M 0 0 L 10 0 L 10 10 L 0 10 Z');
 });
 
 test('public API exposes centerline recovery (Phase 12, F11)', () => {
@@ -291,4 +298,142 @@ test('public API exposes centerline recovery (Phase 12, F11)', () => {
   assert.equal(serializePath(got.strokes[0].centerline), 'M 0 0 L 60 0 L 60 40');
   assert.equal(got.strokes[0].width, 8);
   assert.equal(got.strokes[0].joins, 'miter');
+});
+
+test('public API exposes affine transforms and path-global length (Phase 13, F14)', () => {
+  for (const name of [
+    'affine',
+    'IDENTITY',
+    'translation',
+    'rotation',
+    'scaling',
+    'compose',
+    'invert',
+    'applyPoint',
+    'applyNormal',
+    'classify',
+    'isShapePreserving',
+    'transformPath',
+    'pathLength',
+    'pointAtLength',
+    'Affine',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+
+  // End-to-end: a viewBox-style map and its inverse, through the public surface.
+  const { parsePath, transformPath, compose, translation, scaling, invert, pathArea } = api;
+  const toView = compose(translation(100, 50), scaling(2));
+  const square = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const mapped = transformPath(square, toView);
+  assert.ok(Math.abs(Math.abs(pathArea(mapped)) - 400) < 1e-9, 'uniform scale squares the area');
+  assert.deepEqual(mapped.subpaths[0].segments[0].p0, { x: 100, y: 50 });
+  // Round-trip is exact here and `closed` survives without materializing the chord.
+  const back = transformPath(mapped, invert(toView));
+  assert.equal(api.serializePath(back), 'M 0 0 L 10 0 L 10 10 L 0 10 Z');
+
+  // Classification is what "is it affine / shape-preserving" actually means here.
+  assert.equal(api.classify(toView).kind, 'similarity');
+  assert.equal(api.classify(scaling(2, 3)).kind, 'affine');
+  assert.ok(api.isShapePreserving(toView));
+  assert.ok(!api.isShapePreserving(scaling(2, 3)));
+
+  assert.ok(Math.abs(api.pathLength(parsePath('M0 0 L3 0 L3 4')) - 7) < 1e-9);
+  assert.ok(Math.abs(api.pointAtLength(parsePath('M0 0 L10 0'), 2.5).point.x - 2.5) < 1e-9);
+});
+
+test('svg (src/svg) imports only core/, io/, its own layer, and the host', () => {
+  const svgDir = join(here, '..', 'src', 'svg');
+  const importRe = /from\s+['"]([^'"]+)['"]/g;
+  for (const f of readdirSync(svgDir)) {
+    if (!f.endsWith('.js')) continue;
+    const src = readFileSync(join(svgDir, f), 'utf8');
+    for (const m of src.matchAll(importRe)) {
+      const spec = m[1];
+      const ok =
+        spec.startsWith('./') ||
+        spec.startsWith('../core/') ||
+        spec.startsWith('../io/') ||
+        spec === '#svg-host' ||
+        spec === 'jsdom';
+      assert.ok(ok, `${f}: import '${spec}' must stay within svg/, ../core/, ../io/, or the host`);
+    }
+  }
+});
+
+test('nothing outside src/svg imports it except the index (the port quarantine)', () => {
+  // src/svg is the one layer that depends on a host DOM and does not transpile to the
+  // C++/Rust targets. Keeping every other layer free of it is what keeps them portable.
+  const srcDir = join(here, '..', 'src');
+  const offenders = [];
+  const walk = (dir, rel) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full, `${rel}${entry}/`);
+        continue;
+      }
+      if (!entry.endsWith('.js')) continue;
+      if (rel === 'svg/' || `${rel}${entry}` === 'index.js') continue;
+      const src = readFileSync(full, 'utf8');
+      if (/from\s+['"][^'"]*\/svg\//.test(src) || /from\s+['"]#svg-host['"]/.test(src)) {
+        offenders.push(`${rel}${entry}`);
+      }
+    }
+  };
+  walk(srcDir, '');
+  assert.deepEqual(offenders, [], 'only src/index.js may import src/svg/');
+});
+
+test('every operation emits structurally well-formed paths (F21)', () => {
+  // The closing segment is real now, so "closed" is a claim about the segment list that
+  // producers must actually honour. This sweep is the guard: a producer that returns a
+  // closed subpath without its loop, or with a gap between consecutive segments, fails
+  // here rather than three phases downstream.
+  const { parsePath, validatePath } = api;
+  const sq = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  const sq2 = parsePath('M5 5 L15 5 L15 15 L5 15 Z');
+  const circle = parsePath('M0 5 A5 5 0 0 0 10 5 A5 5 0 0 0 0 5 Z');
+  const open = parsePath('M0 0 L60 0 L60 40');
+
+  const cases = {
+    'parse square': sq,
+    'parse circle': circle,
+    'stroke open': api.stroke(open, { width: 8, join: 'miter' }),
+    'stroke closed': api.stroke(sq, { width: 4 }),
+    'stroke round': api.stroke(open, { width: 6, join: 'round', cap: 'round' }),
+    'offsetPath out': api.offsetPath(sq, 2),
+    'offsetPath in': api.offsetPath(sq, -2),
+    'offsetPath circle': api.offsetPath(circle, 1.5),
+    union: api.union(sq, sq2),
+    intersection: api.intersection(sq, sq2),
+    difference: api.difference(sq, sq2),
+    xor: api.xor(sq, sq2),
+    simplify: api.simplify(parsePath('M0 0 L10 10 L10 0 L0 10 Z')),
+    filletPath: api.filletPath(sq, { radius: 2 }),
+    chamferPath: api.chamferPath(sq, { chamfer: 2 }),
+    unfilletPath: api.unfilletPath(api.filletPath(sq, { radius: 2 })),
+    linearizePath: api.linearizePath(circle, 0.1),
+    transformPath: api.transformPath(sq, api.scaling(2, 3)),
+    cutPath: api.cutPath(sq, sq2),
+    fillBetween: api.fillBetween(parsePath('M0 0 L10 0'), parsePath('M0 4 L10 4')),
+    spiroToPath: api.spiroToPath({
+      points: [
+        { x: 0, y: 0, type: 'corner' },
+        { x: 10, y: 0, type: 'corner' },
+        { x: 5, y: 8, type: 'corner' },
+      ],
+      closed: true,
+    }),
+  };
+  for (const [name, pth] of Object.entries(cases)) {
+    assert.deepEqual(validatePath(pth), [], `${name} produced an ill-formed path`);
+  }
+
+  const recovered = api.unstroke(api.stroke(open, { width: 8, join: 'miter' }), {
+    widthRange: [2, 20],
+  });
+  for (const s of recovered.strokes) {
+    assert.deepEqual(validatePath(s.centerline), [], 'unstroke centerline');
+  }
 });

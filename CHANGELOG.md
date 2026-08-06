@@ -6,6 +6,92 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## Unreleased
+
+### Changed
+- **F21 — the closing segment is explicit.** A closed subpath's segments now form the
+  whole loop: `Z`'s straight line is materialized as a real segment at parse time, and
+  `closed: true` asserts that the list closes rather than implying geometry that is not
+  in it. **Breaking** for code that hand-built closed subpaths without their final side.
+  - A closed subpath may now end in a **curve** — previously inexpressible, since `Z`
+    only draws straight lines. This was the motivating case: a closing junction can now
+    state its own segment type and carry `meta` like any other.
+  - `closingChord` is **removed**, along with the three duplicate `boundarySegments`
+    helpers and the out-of-range `segIndex === segments.length` addressing convention for
+    hits on the chord. Boundary walks are now just `sp.segments`.
+  - `validatePath(path) → string[]` replaces it on the public surface: reports closure
+    and segment-to-segment continuity violations (empty array = well formed). A reporting
+    function, not a constructor check — `subpath` runs in hot loops and the project's
+    model is that well-formedness is a documented contract.
+  - `serializePath` re-implies a straight closing segment as `Z`, so the canonical string
+    is unchanged and round-trips stay idempotent; a curved closing segment is emitted
+    explicitly and then closed with `Z`.
+  - Fill semantics are **unchanged**: winding, area and rasterization still implicitly
+    close every subpath, open ones included.
+  - Every producer already emitted complete loops, so no operation changed behaviour. A
+    new smoke sweep asserts `validatePath` is clean across stroke, offset, the booleans,
+    fillet/chamfer, unfillet, linearize, transform, cut, fillBetween, spiro and unstroke.
+  - 629 tests passing.
+
+### Added
+- **Phase 14 (F15) started** — the SVG document model, items N1–N3:
+  - `src/svg/dom.js` with `host-node.js` (jsdom) and `host-browser.js` (native
+    `DOMParser`), selected by the `#svg-host` subpath import in `package.json` under the
+    `browser`/`default` conditions. Parsing stays **synchronous**; both hosts raise
+    `SyntaxError` on malformed XML.
+  - `src/svg/units.js` — absolute units against 96 px/in, per-axis percentages with the
+    spec's `√((w² + h²)/2)` rule, and `em`/`ex`/`ch`/`rem` refused unless the caller
+    supplies font metrics. Plus `parseNumberList`.
+  - `src/svg/viewport.js` — `parseViewBox`, `parsePreserveAspectRatio`,
+    `viewportTransform` (nine alignments × meet/slice, nested viewport origins).
+  - `src/svg/transform.js` — the `transform` attribute list → one F14 affine, degrees
+    converted at this boundary only, malformed lists refused rather than ignored.
+  - Layering tests: `src/svg/` may import only `core/`, `io/`, its own layer and the
+    host; nothing outside may import `src/svg/` except `index.js`.
+- `jsdom` is now a runtime dependency (per user, 2026-08-05). The kernel remains
+  dependency-free and the layering test proves it.
+
+## 0.13.0 — 2026-08-05
+
+### Added
+- **Phase 13 — F14 affine transforms & path-global parameterization**
+  (`src/core/affine.js`), items M1–M4. Hoisted out of Phase 17's item L7 because the
+  planned SVG document model (F15) and shading pass (F16) both stand on it:
+  - **`affine(a,b,c,d,e,f)`** — a 2×3 value type in SVG `matrix()` order, with
+    `translation`, `scaling`, `rotation` (about an optional center), `skewX`/`skewY`,
+    `compose`/`composeAll`, `determinant`, `isInvertible` and `invert`. `compose(outer,
+    inner)` applies `inner` first, so a child's effective transform reads as
+    `compose(parentTransform, childTransform)`.
+  - **`transformSegment` / `transformSubpath` / `transformPath`** preserve true segment
+    types. Arcs stay arcs: the center form maps through the linear part and a closed-form
+    2×2 symmetric eigendecomposition of `(L·M)(L·M)ᵀ` recovers canonical `rx' ≥ ry'` and
+    `φ'`. `largeArc` is preserved exactly (the absorbed factor only reparameterizes θ) and
+    `sweep` flips precisely when the determinant is negative.
+  - **`applyPoint` / `applyVector` / `applyNormal`** — normals map by the *inverse
+    transpose*, which differs from the linear part under anisotropy.
+  - **`classify`** — `identity | translation | rigid | similarity | affine | degenerate`
+    from the singular values, with `mirror` reported independently, plus
+    `isShapePreserving` (= similarity), `singularValues` and `anisotropy`. `isAffine` is
+    documented as a validity check: a 2×3 matrix is affine by construction, so the useful
+    question is which kind.
+  - **`pathLength` / `pointAtLength`** (`src/core/sample.js`) — path-global arc-length
+    parameterization across subpaths, with `{subpath}` to restrict and `{normalized}` for
+    u ∈ [0,1]. Honours the implicit-closing-chord contract, clamps out-of-range `s` like
+    the kernel's `tAtLength`, and returns `samplePath`'s record shape.
+  - 34 new tests; 585 passing.
+
+### Changed
+- **`meta` under transform** (DESIGN amendment, per user 2026-08-05). Length-valued
+  `meta` fields (`radius`, `d`, `distances`, `tolerance`, `width`, `halfWidth`) scale by
+  σ under a similarity. Under an anisotropic map they are **dropped**, with
+  `lengthsDropped` recording why, rather than filled with a plausible wrong number:
+  offsetting does not commute with a non-uniform affine (a circular offset disc maps to
+  an ellipse), so no scalar is correct. `{meta:'keep'|'drop'}` overrides. Transform is
+  now the one operation that reads `meta`; no *geometric* decision still does.
+- **Phase renumbering.** The previously planned F12 (shape & glyph generators) and F13
+  (bounding volumes & shape search) moved from Phases 13/14 to Phases 16/17 to make room
+  for F14–F16. Feature IDs are unchanged — phase numbers track execution order.
+
 ## 0.12.0 — 2026-07-21
 
 ### Added

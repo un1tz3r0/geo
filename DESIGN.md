@@ -110,15 +110,46 @@ to `match`/`switch` in the target languages, unlike JS prototype methods.
   cross-language conformance suite — it must outlive the JS implementation.
 - Roughly 1/5–1/3 of effort goes to tests (per the project workflow); smoke test minimum.
 
-## Boundary contract: the implicit closing chord
+## Boundary contract: the closing segment is explicit (Phase 13.5, F21)
 
-SVG's `Z` closes a subpath with a straight line but the parser stores only
-`closed: true` — the chord is not materialized as a segment. Operations that walk the
-*boundary geometry* of a closed subpath (arc-length sampling, node normals,
-nearest-point) therefore append the implicit chord via `closingChord(sp)`
-(`src/core/path.js`), reporting hits on it with `segIndex = segments.length`.
-Fill-oriented operations (winding, rasterization) implicitly close *every* subpath —
-open ones included — per SVG fill semantics.
+**A closed subpath's segments form the whole loop.** `Z`'s straight line is materialized
+as a real segment at parse time, so `closed: true` is a claim about the segment list —
+its last segment ends where its first begins — not a flag implying geometry that isn't
+there. `validatePath` (`src/core/path.js`) checks that invariant along with segment-to-
+segment continuity.
+
+Fill-oriented operations (winding, area, rasterization) still implicitly close *every*
+subpath, open ones included, per SVG fill semantics. That is unchanged and is a different
+rule: it is about how an **open** path fills, not about what a **closed** path contains.
+
+### Why it changed (decided 2026-08-05, per user)
+
+The old model stored only `closed: true` and synthesized the chord on demand via
+`closingChord(sp)`, with hits on it addressed as `segIndex = segments.length`. Two things
+were wrong with that:
+
+- **It was inexpressible.** `Z` can only draw a straight line, so a loop closed by a curve
+  had no representation, and a closing junction could not state a segment type or a
+  curvature-continuity constraint. Making the segment real removes the gap: a closed
+  subpath may now end in a cubic, and the closing segment carries `meta` like any other.
+- **It was a special case in every boundary walk.** Three separate `boundarySegments`
+  helpers existed (`cut.js`, `sample.js`, `nearest.js`) whose only job was appending the
+  phantom, plus the out-of-range `segIndex` convention that every consumer had to know.
+
+The migration was far cheaper than its blast radius suggested, for two reasons worth
+recording. First, `closingChord` already returned `null` when the endpoints coincided, so
+materializing the chord at parse time turned the whole machinery into a no-op *before*
+any of it was deleted — the change could be made incrementally, with the suite green at
+every step. Second, every internal producer (stroke, offset, the boolean engine, fillet,
+unstroke, spiro) was **already** emitting complete loops; the implicit chord was purely a
+parse-time artifact. What actually broke was four hand-written *test fixtures* that
+declared `closed: true` over three sides of a square — which is precisely the class of
+latent inconsistency the invariant now catches, and why `validatePath` exists.
+
+The corpus (`tests/corpus/`) needed no change at all: it encodes geometry as SVG `d`
+strings and expectations as observables, so it is independent of the internal value model.
+That property is worth protecting deliberately — it is what makes the model changes in
+this phase and the next affordable.
 
 ## Winding & rasterization (Phase 3)
 
@@ -571,7 +602,134 @@ would answer a question the library cannot ask. A ribbon whose separation varies
 handled honestly — its spread refuses it and it lands in `residual`. If variable-width
 stroking is ever added, its inverse comes back with it.
 
-## Shape & glyph generators (Phase 13, F12) — planned
+## Affine transforms (Phase 13, F14)
+
+`src/core/affine.js`. A 2×3 value type `{a,b,c,d,e,f}` in SVG `matrix()` order — the
+convention `raster/edges.js` already used locally — so the linear part is the
+column-major `L = [[a,c],[b,d]]` and `(e,f)` is the translation. Six flat numbers rather
+than nested arrays: a plain struct in every target language.
+
+`compose(outer, inner)` is the matrix product applying `inner` first, chosen so that a
+child's effective transform reads exactly as it does walking down a tree:
+`compose(parentTransform, childTransform)`.
+
+### Arcs stay arcs
+
+The image of an ellipse under an affine map is an ellipse, so `transformSegment` keeps
+true types instead of degrading arcs to cubics — which the "true types are preserved"
+invariant requires, and which F5 offset fidelity and F7's concentric-arc case depend on.
+
+An ellipse is `C + M·(cosθ, sinθ)` with `M = R(φ)·diag(rx, ry)`; under linear part `L` it
+becomes `L·C + (L·M)·(cosθ, sinθ)`. The image set depends on `L·M` only through
+`(L·M)(L·M)ᵀ`, so a closed-form 2×2 symmetric eigendecomposition of that matrix yields
+canonical `rx' ≥ ry'` and `φ'` directly — no SVD sign bookkeeping. The right-hand
+orthogonal factor that step absorbs is a pure reparameterization of θ, which shifts or
+reflects the parameter without changing how far it travels; hence `largeArc` is preserved
+exactly, and `sweep` flips precisely when `det L < 0`.
+
+Note the conditioning: an exact semicircle is the worst case for SVG's endpoint
+parameterization, since `arcCenter` recovers the center through a square root that
+vanishes when the chord equals the diameter. ~1e-16 of endpoint noise surfaces as ~1e-7 of
+position. That is a property of the representation, not of the transform, and it bounds
+what any round-trip through endpoint form can promise for `<circle>`/`<ellipse>` geometry.
+
+### Classification, not "is it affine?"
+
+Every SVG `transform` production is affine and so is every composition of them; nothing in
+an SVG coordinate chain can be projective. So `isAffine` can only ever be a validity check
+(finite entries). The question worth asking is *which kind*, and `classify` answers it from
+the singular values σ₁ ≥ σ₂ of the linear part:
+
+| condition | `kind` |
+|---|---|
+| linear part is the identity | `identity` / `translation` |
+| σ₁ = σ₂ = 1 | `rigid` (isometry) |
+| σ₁ = σ₂ | `similarity` — **shape-preserving** |
+| σ₂ ≈ 0 | `degenerate` |
+| otherwise | `affine`, with `anisotropy = σ₁/σ₂` |
+
+`mirror` (negative determinant) is reported *independently* of `kind`, because a mirrored
+map is still an isometry or a similarity. `invert` and `transformSegment` throw on a
+singular map rather than propagating infinities or silently collapsing segment types.
+
+Normals map by the **inverse transpose** (`applyNormal`), not by the linear part. Under
+anisotropy the two differ, and pushing a normal through `applyVector` would tilt it off
+the transformed surface.
+
+### Amendment: `meta` under transform (2026-08-05, per user)
+
+Transform is the one operation that must read `meta`, narrowing the "structurally a no-op"
+rule above. Length-valued fields (`radius`, `d`, `distances`, `tolerance`, `width`,
+`halfWidth`) are covariant and scale by σ under a similarity.
+
+Under an anisotropic map they have **no correct scalar image at all**. Offsetting does not
+commute with a non-uniform affine — a circular offset disc maps to an ellipse — so there
+is no σ' for which `offset(T(P), σ')` equals `T(offset(P, σ))`. Emitting `√|det|` or σ₁
+would produce a plausible number that a later `unfillet`/`unstroke` pass would trust and
+be wrong about. So those fields are dropped, with `lengthsDropped` recording why.
+`{meta:'keep'|'drop'}` overrides. Advisory-ness is preserved in the sense that still
+matters: no *geometric* decision reads `meta`.
+
+## Path-global arc length (Phase 13, F14)
+
+`pathLength` / `pointAtLength` in `core/sample.js` extend the kernel's per-segment
+`tAtLength` to a whole path: subpaths traverse in order and their lengths accumulate, so a
+multi-subpath path is one continuous parameterization (`{subpath}` restricts,
+`{normalized}` takes u ∈ [0,1]). Both honour the implicit-closing-chord contract, and
+out-of-range `s` clamps rather than throwing, matching `tAtLength`. The returned record is
+`samplePath`'s, so the two interchange downstream.
+
+## SVG document model (Phase 14, F15) — planned
+
+New tree `src/svg/`, and the first deliberate breach of two founding constraints: it
+depends on jsdom (per user, 2026-08-05) and therefore does **not** port to the C++/Rust
+targets. It is quarantined accordingly — `src/svg/` may import `core/` and `io/`; nothing
+may import `src/svg/` except `index.js`; a layering test enforces both. The kernel remains
+what gets transpiled.
+
+The host is reached only through `svg/dom.js`, which exposes a minimal read-only node view
+(`tagName`, `attributes`, `children`, `textContent`). jsdom in Node, native `DOMParser` in
+the browser, selected at bundle time, with jsdom behind a dynamic import so browser bundles
+do not pull it in.
+
+Three parts carry the real design weight:
+
+- **Instancing is one-to-many.** `<use>` and `<symbol>` mean a single element can appear at
+  many places under different effective transforms, so the resolved output is a *flattened
+  instance tree* — one node per instance, keyed by its reference chain — not a map from
+  elements to matrices. Reference cycles are refused, not followed.
+- **The cascade is a declared subset.** Presentation attributes at specificity 0, `<style>`
+  rules with the common selector forms and correct specificity ordering, `!important`,
+  inline `style` above all rules, and per-property inheritance. No media queries, no
+  `@import`, no pseudo-classes. Stated as a subset so failures are legible rather than
+  mysterious.
+- **Units that need font metrics throw.** `em`/`ex`/`ch`/`rem` cannot be resolved without
+  a font; the library refuses them unless the caller supplies metrics, rather than
+  inventing a 16px default.
+
+Coordinate mapping between two elements under different parents falls out of F14 for free:
+`compose(invert(toViewBox(B)), toViewBox(A))`.
+
+## Vector emboss & specular shading (Phase 15, F16) — planned
+
+New module `src/shade/`, `core/`-only imports. The construction is a bevel band — the
+ribbon between the path and its inward offset — shaded by a 3D lighting model.
+
+The identity that makes it path-native rather than pixel-native: for a flat bevel the
+surface normal is `N ∝ (n₂d·cos α, sin α)`, where `n₂d` is the 2D boundary normal and α the
+bevel inclination. Diffuse intensity `N·L` therefore **depends only on boundary
+orientation**. Iso-intensity contours are exactly the points where the boundary normal
+makes a fixed angle with the light azimuth, so the bands are found by root-finding on
+`n(s)·L` along the band and cutting there (F6 `cutPath`) — not by clipping against a
+half-plane. Blinn-Phong specular is the same construction against `H = normalize(L + V)`
+with `V = +z` (orthographic).
+
+Output is therefore quantized shading as **real Paths** with intensity values, which
+compose with the rest of the library and export as SVG. A continuously shaded, rounded
+"pillow" emboss is a different deliverable: it needs the distance field's gradient, which
+is `src/raster/` work, and it produces pixels the kernel cannot consume.
+
+## Shape & glyph generators (Phase 16, F12) — planned
 
 New tree `src/shapes/`, pure constructions returning Paths. Polygons, stars, spirals,
 crosses, arrows, braces and dimension marks are unremarkable; the glyphs are not.
@@ -600,7 +758,7 @@ The design consequence: glyphs are written in a small vocabulary of parametric s
 (`stem`, `bowl`, `arm`, `crossbar`, `shoulder`, `diagonal`, `terminal`, `tail`, `dot`),
 so moving an axis propagates by construction instead of by hand-editing sixty glyphs.
 
-## Bounding volumes & shape search (Phase 14, F13) — planned
+## Bounding volumes & shape search (Phase 17, F13) — planned
 
 New `src/core/fit.js` + `src/core/hull.js`.
 
@@ -667,6 +825,13 @@ the hook for it.
   `filletPath`/`chamferPath` with the shared budget and self-intersection verification,
   and the un-fillet detection ladder with degenerate-run rejection. 484 tests passing.
   Remaining: H9, the `examples/corners.html` demo.
-- **Next:** F11 centerline recovery (Phase 12 — "unstroke"), added 2026-07-21 and absent
-  from the original brief; see the section above. F7 and F10 carry its hoisted
-  requirements (interval witness, `subsegment`/`meetExtended`, fixed-radius unfillet).
+- **Phase 12 (done):** F11 centerline recovery — `unstroke` and its supporting ribbon
+  walk, cap/join recovery and re-stroke verification. 551 tests passing.
+- **Phase 13 (done, M1–M4):** F14 affine transforms — `core/affine.js` (the 2×3 type,
+  composition, inversion, the inverse-transpose normal map, exact arc transform, and
+  singular-value classification) plus `pathLength`/`pointAtLength`. Hoisted out of F13's
+  L7 because F15 and F16 both stand on it. 585 tests passing.
+- **Next:** F15 SVG document model (Phase 14), then F16 emboss/shading (Phase 15), then
+  the previously planned F12 (Phase 16) and F13 (Phase 17). Phases 13–15 were added
+  2026-08-05 per user and are absent from the original brief. Phase numbers track
+  execution order; feature IDs do not move.

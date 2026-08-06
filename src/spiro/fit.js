@@ -13,7 +13,6 @@
 
 import { pointAt, tangentAt, LINE } from '../core/segment.js';
 import { pathBoundingBox } from '../core/path.js';
-import { boundarySegments } from '../core/cut.js';
 import { nearestPointToPath } from '../core/nearest.js';
 import { spiroToPath } from './spiro.js';
 
@@ -52,7 +51,7 @@ function spanStations(segs, a, b, cyclic) {
 
 // Fit one subpath; returns a contour or null for empty/degenerate input.
 function fitSubpath(sp, opts) {
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   if (!segs.length) return null;
   const closed = !!sp.closed;
   const cornerAngle = opts.cornerAngle ?? 0.01;

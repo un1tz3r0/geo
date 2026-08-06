@@ -135,6 +135,8 @@ const { samplePath } = await import('../../src/core/sample.js');
 
 // CW square (up the left side first): left normals point OUTWARD, so d > 0 is an
 // outward offset with a gap (join) at each corner. Closing chord (10,0)→(0,0).
+// A closed subpath's segments form the whole loop (F21) — the fourth side is a real
+// segment, not geometry implied by `closed: true`.
 function cwSquare() {
   return path([
     subpath(
@@ -142,6 +144,7 @@ function cwSquare() {
         line(vec2(0, 0), vec2(0, 10)),
         line(vec2(0, 10), vec2(10, 10)),
         line(vec2(10, 10), vec2(10, 0)),
+        line(vec2(10, 0), vec2(0, 0)),
       ],
       { closed: true },
     ),

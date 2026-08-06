@@ -42,7 +42,7 @@ import {
 import { subpath, path, pathBoundingBox, reverseSubpath, NONZERO } from './path.js';
 import { containsPoint, windingAt } from './winding.js';
 import { nearestPointToPath } from './nearest.js';
-import { cutPath, cutSelfPath, pathSelfIntersects, boundarySegments } from './cut.js';
+import { cutPath, cutSelfPath, pathSelfIntersects } from './cut.js';
 import { vec2, dot, dist } from './vec2.js';
 
 // A piece midpoint within this distance of the other boundary is a shared
@@ -63,7 +63,7 @@ function closeAll(pth) {
   const subs = [];
   for (const sp of pth.subpaths) {
     if (!sp.segments.length) continue;
-    subs.push(subpath(boundarySegments({ segments: sp.segments, closed: true }), { closed: true }));
+    subs.push(subpath(sp.segments, { closed: true }));
   }
   return path(subs, { fillRule: pth.fillRule });
 }
@@ -103,7 +103,7 @@ function normalize(pth) {
 
 // Unit tangent of pth's boundary at a nearestPointToPath hit.
 function boundaryTangentAt(pth, hit) {
-  const segs = boundarySegments(pth.subpaths[hit.subpathIndex]);
+  const segs = pth.subpaths[hit.subpathIndex].segments;
   return tangentAt(segs[hit.segIndex], hit.t);
 }
 

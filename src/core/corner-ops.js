@@ -18,7 +18,7 @@
 
 import { subsegment, arcLength, arcLengthTo, tAtLength, pointAt, line, startPoint, endPoint, withMeta } from './segment.js';
 import { subpath, path } from './path.js';
-import { boundarySegments, pathSelfIntersects } from './cut.js';
+import { pathSelfIntersects } from './cut.js';
 import { pathCorners } from './corners.js';
 import { filletCorner, DEFAULT_MIN_ANGLE } from './fillet.js';
 import { EPS_COINCIDENT } from './tolerance.js';
@@ -148,7 +148,7 @@ function scaleSpec(value, factor) {
 
 // One planning pass over a subpath: solve every selected corner independently.
 function planSubpath(kind, sp, si, corners, opts) {
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   const n = segs.length;
   const plans = [];
   for (const corner of corners) {
@@ -192,7 +192,7 @@ const MIN_SHRINK = 1e-3;
 // because setback is linear in radius for straight neighbours and only mildly non-linear
 // for curved ones.
 function applyBudget(kind, sp, plans, opts) {
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   const n = segs.length;
   const lengths = segs.map((s) => arcLength(s));
 
@@ -284,7 +284,7 @@ function applyBudget(kind, sp, plans, opts) {
 
 // Rebuild one subpath from its trim parameters and connectors.
 function rebuild(sp, plans) {
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   const n = segs.length;
   const applied = new Map();
   for (const p of plans) if (p.ok) applied.set(p.inIndex, p);

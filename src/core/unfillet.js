@@ -39,7 +39,6 @@ import {
 import { subsegment } from './segment.js';
 import { subpath, path } from './path.js';
 import { arcCenter } from './arc.js';
-import { boundarySegments } from './cut.js';
 import { meetExtended } from './corners.js';
 import { dist, dot, cross } from './vec2.js';
 import { EPS, FLATNESS } from './tolerance.js';
@@ -174,7 +173,7 @@ export function findFillets(pth, opts = {}) {
 
   for (let si = 0; si < pth.subpaths.length; si++) {
     const sp = pth.subpaths[si];
-    const segs = boundarySegments(sp);
+    const segs = sp.segments;
     for (let i = 0; i < segs.length; i++) {
       const nb = neighboursOf(segs, i, sp.closed);
       if (nb === null) continue;
@@ -417,7 +416,7 @@ export function rejectDegenerateRuns(pth, candidates, opts = {}) {
 
   for (let si = 0; si < pth.subpaths.length; si++) {
     const sp = pth.subpaths[si];
-    const segs = boundarySegments(sp);
+    const segs = sp.segments;
     const accepted = candidates.filter((c) => c.ok && c.subpathIndex === si && c.kind === 'fillet');
     for (const run of groupRuns(segs, sp.closed, accepted, maxGapSegments)) {
       if (run.length < minRun) continue;
@@ -488,7 +487,7 @@ export function removeTreatments(pth, opts = {}) {
       subpaths.push(sp);
       continue;
     }
-    const segs = boundarySegments(sp);
+    const segs = sp.segments;
     const mine = candidates.filter((c) => c.ok && c.subpathIndex === si);
     const removed = new Set();
     const range = segs.map(() => ({ t0: 0, t1: 1 }));

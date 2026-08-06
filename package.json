@@ -1,11 +1,17 @@
 {
   "name": "@geo/paths",
-  "version": "0.12.0",
-  "description": "Zero-dependency 2D path geometry library (reference implementation).",
+  "version": "0.13.0",
+  "description": "2D path geometry library (reference implementation). The kernel is dependency-free; only the SVG document layer needs jsdom, and only under Node.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js"
+  },
+  "imports": {
+    "#svg-host": {
+      "browser": "./src/svg/host-browser.js",
+      "default": "./src/svg/host-node.js"
+    }
   },
   "files": [
     "src"
@@ -22,6 +28,9 @@
     "2d"
   ],
   "license": "MIT",
+  "dependencies": {
+    "jsdom": "^26.0.0"
+  },
   "engines": {
     "node": ">=18"
   }

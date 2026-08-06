@@ -1,22 +1,16 @@
 // F6 — cutting a path at its intersections with another path.
 //
 // cutPath(a, b) returns a's geometry unchanged but with every segment split at every
-// intersection with b's drawn boundary (closed subpaths' implicit Z chords are
-// materialized on both sides first, so cuts on and through the chord are real
+// intersection with b's drawn boundary (a closed subpath carries its closing segment
+// in its segment list since F21, so cuts on and through it are ordinary
 // segments in the output). Overlap (coincident-stretch) endpoints cut too — a shared
 // edge becomes its own piece. This is both a public feature and the first half of the
 // boolean pipeline (boolean.js classifies and rechains the pieces).
 
 import { splitAt, boundingBox, CUBIC } from './segment.js';
 import { intersectSegments } from './intersections.js';
-import { closingChord, subpath, path } from './path.js';
+import { subpath, path } from './path.js';
 import { EPS, EPS_PARAM } from './tolerance.js';
-
-// A subpath's drawn boundary: its segments plus, when closed, the materialized chord.
-export function boundarySegments(sp) {
-  const chord = closingChord(sp);
-  return chord ? [...sp.segments, chord] : sp.segments;
-}
 
 // Ascending interior split parameters of seg against a set of other segments:
 // intersection points plus overlap-interval endpoints (plus any pre-found `extra`
@@ -57,19 +51,19 @@ export function splitSegmentAt(seg, params) {
  * Split every segment of `a` at its intersections with `b`'s drawn boundary.
  *
  * The result is geometrically identical to `a` (same subpaths, same fill rule, same
- * closed flags) with closed subpaths' implicit closing chords materialized and all
- * boundary segments subdivided at crossing points and coincidence endpoints.
+ * closed flags) with every segment subdivided at crossing points and coincidence
+ * endpoints.
  * @param {object} a  Path to cut
  * @param {object} b  Cutting path
  * @returns {object} Path
  */
 export function cutPath(a, b) {
   const cutters = [];
-  for (const sp of b.subpaths) cutters.push(...boundarySegments(sp));
+  for (const sp of b.subpaths) cutters.push(...sp.segments);
   const outSubpaths = [];
   for (const sp of a.subpaths) {
     const out = [];
-    for (const seg of boundarySegments(sp)) {
+    for (const seg of sp.segments) {
       out.push(...splitSegmentAt(seg, cutParams(seg, cutters)));
     }
     outSubpaths.push(subpath(out, { closed: sp.closed }));
@@ -134,10 +128,10 @@ export function segmentSelfIntersections(seg) {
   return dedup;
 }
 
-// Per-subpath boundary lists sharing one set of segment objects (chords included),
-// so identity comparisons and adjacency work across the whole path.
+// Per-subpath boundary lists sharing one set of segment objects, so identity
+// comparisons and adjacency work across the whole path.
 function boundaries(pth) {
-  return pth.subpaths.map((sp) => boundarySegments(sp));
+  return pth.subpaths.map((sp) => sp.segments);
 }
 
 function bboxesApart(ba, bb) {
@@ -152,8 +146,8 @@ function bboxesApart(ba, bb) {
 /**
  * Split every boundary segment of `pth` at its intersections with every *other*
  * boundary segment of the same path, and at its own double points (loop cubics).
- * Geometrically identical to `pth` with implicit closing chords materialized —
- * the self-cut analogue of `cutPath`, feeding `simplify`.
+ * Geometrically identical to `pth` — the self-cut analogue of `cutPath`, feeding
+ * `simplify`.
  * @param {object} pth  Path
  * @returns {object} Path
  */
@@ -173,7 +167,7 @@ export function cutSelfPath(pth) {
 }
 
 /**
- * Does the path's drawn boundary (implicit chords included) intersect itself?
+ * Does the path's drawn boundary intersect itself?
  * Counts interior crossings, coincident stretches, cubic double points, and —
  * conservatively — endpoint contact between non-adjacent segments (a vertex shared
  * by two loops may be a genuine crossing; callers use this as a "needs simplify"

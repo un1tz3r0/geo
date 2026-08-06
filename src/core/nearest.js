@@ -14,7 +14,6 @@
 // miter direction stroke joins use.
 
 import { boundingBox, nearestPoint, tangentAt } from './segment.js';
-import { closingChord } from './path.js';
 import { EPS_COINCIDENT, EPS_PARAM, signum } from './tolerance.js';
 import { add, perp, normalize, len } from './vec2.js';
 
@@ -35,16 +34,9 @@ function pseudoNormal(tIn, tOut) {
   return normalize(n);
 }
 
-// Boundary segments of a subpath: explicit segments plus the implicit closing chord
-// for closed subpaths (SVG `Z` geometry). The chord reports segIndex = segments.length.
-function boundarySegments(sp) {
-  const chord = closingChord(sp);
-  return chord === null ? sp.segments : [...sp.segments, chord];
-}
-
 /**
- * Nearest point on the path to q. Closed subpaths include their implicit closing
- * chord; a hit on it reports segIndex = subpath.segments.length.
+ * Nearest point on the path to q. A closed subpath's closing segment is an ordinary
+ * member of its segment list (F21), so it participates like any other.
  * @param {{x:number,y:number}} q
  * @param {object} pth  Path
  * @returns {{point:{x,y}, dist:number, subpathIndex:number, segIndex:number, t:number,
@@ -54,7 +46,7 @@ export function nearestPointToPath(q, pth) {
   // Gather candidates with bbox lower bounds.
   const cands = [];
   for (let si = 0; si < pth.subpaths.length; si++) {
-    const segs = boundarySegments(pth.subpaths[si]);
+    const segs = pth.subpaths[si].segments;
     for (let gi = 0; gi < segs.length; gi++) {
       cands.push({ si, gi, seg: segs[gi], lb: bboxDistance(q, boundingBox(segs[gi])) });
     }
@@ -82,7 +74,7 @@ export function nearestPointToPath(q, pth) {
 
   // Signed side via the (corner-aware) normal at the hit.
   const sp = pth.subpaths[best.subpathIndex];
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   const seg = segs[best.segIndex];
   let tIn = tangentAt(seg, best.t);
   let tOut = tIn;

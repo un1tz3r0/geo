@@ -9,7 +9,8 @@ import { rasterize } from '../../src/raster/rasterize.js';
 
 const hline = () => path([subpath([line(vec2(0, 0), vec2(10, 0))], { closed: false })]);
 
-// CW square over [0,10]² (left normals outward), closed via the implicit chord.
+// CW square over [0,10]² (left normals outward). A closed subpath's segments form the
+// whole loop (F21), so the fourth side is a real segment rather than an implicit chord.
 const cwSquare = () =>
   path([
     subpath(
@@ -17,6 +18,7 @@ const cwSquare = () =>
         line(vec2(0, 0), vec2(0, 10)),
         line(vec2(0, 10), vec2(10, 10)),
         line(vec2(10, 10), vec2(10, 0)),
+        line(vec2(10, 0), vec2(0, 0)),
       ],
       { closed: true },
     ),

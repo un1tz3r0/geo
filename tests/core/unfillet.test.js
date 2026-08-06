@@ -83,6 +83,7 @@ test('findFillets: an arc that is not tangent to its neighbours is rejected', ()
         arc(vec2(8, 0), vec2(10, 4), 2, 2, 0, false, true),
         line(vec2(10, 4), vec2(10, 10)),
         line(vec2(10, 10), vec2(0, 10)),
+        line(vec2(0, 10), vec2(0, 0)), // the loop is materialized (F21)
       ],
       { closed: true },
     ),

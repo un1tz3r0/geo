@@ -410,7 +410,189 @@ Items lettered J1–J8.
   estimator's `spread` refuses it and it lands in `residual`. If variable-width stroking
   is ever added, its inverse comes back with it, in the same phase.
 
-## Phase 13 — F12 shape & glyph generators (planned 2026-07-21)
+## Phase 13 — F14 affine transforms & path-global parameterization ✅
+The prerequisite the SVG document model (F15) and the shading pass (F16) both stand on,
+and the transform work item **L7** used to carry. Hoisted out of Phase 17 for the same
+reason the ribbon primitives were hoisted for F11: three later features need it, and
+building it inside one of them would bury it. Items **M1–M4**.
+- [x] M1: `core/affine.js` — the 2×3 value type in SVG `matrix(a b c d e f)` order (the
+      convention `raster/edges.js` already speaks), constructors (`translation`,
+      `scaling`, `rotation` about an optional center, `skewX`/`skewY`), `compose`
+      (outer·inner, so a child's effective transform reads as
+      `compose(parent, child)`), `composeAll`, `determinant`, `isInvertible`, `invert`
+      (throws on singular rather than propagating infinities)
+- [x] M2: the action on geometry — `applyPoint`, `applyVector` (linear part only),
+      `applyNormal` (**inverse transpose** — normals are covectors and do not map like
+      vectors under anisotropy), and `transformSegment`/`transformSubpath`/`transformPath`
+      preserving true segment types. `transformArc` keeps an arc an arc by mapping the
+      center form and eigendecomposing `(L·M)(L·M)ᵀ` for canonical `rx' ≥ ry'`, `φ'`;
+      `largeArc` is preserved (the absorbed factor only reparameterizes θ) and `sweep`
+      flips exactly when the determinant is negative
+- [x] M3: classification from the singular values — `singularValues`, `classify` →
+      `identity | translation | rigid | similarity | affine | degenerate` with `mirror`
+      reported independently, plus `isShapePreserving` (= similarity) and `isAffine`
+      (a validity check: a 2×3 matrix is affine by construction, so this can only fail on
+      non-finite entries — the real question is *which kind*, which `classify` answers)
+- [x] M4: `pathLength` / `pointAtLength` in `core/sample.js` — path-global arc-length
+      parameterization across subpaths (`{subpath}` to restrict, `{normalized}` for
+      u ∈ [0,1]), honouring the implicit-closing-chord contract and clamping out-of-range
+      `s` like the kernel's `tAtLength`. Returns `samplePath`'s record shape so the two
+      interchange
+- [x] index exports + smoke test; 34 tests (585 passing)
+
+**Meta under transform (decided 2026-08-05, per user).** Length-valued `meta` fields
+(`radius`, `d`, `distances`, `tolerance`, `width`, `halfWidth`) are covariant: they scale
+by σ under a similarity. Under an anisotropic map they have **no correct scalar image** —
+offsetting does not commute with a non-uniform affine, because a circular offset disc maps
+to an ellipse, so no σ' makes `offset(T(P), σ')` equal `T(offset(P, σ))`. Those fields are
+therefore *dropped* with `lengthsDropped` recording why, rather than filled with a
+plausible wrong number that a later unfillet/unstroke pass would trust. `{meta:'keep'}`
+and `{meta:'drop'}` override. This is a deliberate amendment to the "meta is structurally
+a no-op" rule: transform is the one operation that must read it.
+
+## Phase 13.5 — F21 explicit closing segment ✅ (decided 2026-08-05, per user)
+The first of three data-model changes (**A → C → B**, see the data-model block below).
+Inserted mid-Phase-14 rather than appended, because every later phase would otherwise be
+written against the model being replaced. Items **T1–T4**.
+- [x] T1: `parsePath` materializes `Z`'s chord as a real segment (skipped when the loop
+      already closes within `EPS_COINCIDENT`); `serializePath` re-implies a straight
+      closing segment as `Z`, so the canonical string is unchanged and round-trips stay
+      idempotent. A **curved** closing segment is emitted explicitly and then closed —
+      the case that was inexpressible before, and the reason for the change
+- [x] T2: remove `closingChord` and the three duplicate `boundarySegments` helpers
+      (`cut.js`, `sample.js`, `nearest.js`); boundary walks are now `sp.segments`. The
+      out-of-range `segIndex === segments.length` addressing convention for chord hits is
+      gone with them
+- [x] T3: `validatePath(path) → string[]` replaces `closingChord` on the public surface —
+      reports closure and segment-to-segment continuity violations. A *reporting*
+      function, not a constructor check: `subpath` runs in hot loops and the project's
+      model is that well-formedness, like immutability, is a documented contract
+- [x] T4: producer sweep in the smoke test (`validatePath` clean across stroke, offset,
+      booleans, fillet/chamfer, unfillet, linearize, transform, cut, fillBetween, spiro,
+      unstroke); doc/DESIGN/REFERENCE/CHANGELOG updates. 629 tests passing
+
+**What it cost, for the record.** Far less than the blast radius suggested — 51
+`.segments` sites and 43 chord sites — for two reasons. `closingChord` already returned
+`null` when the endpoints coincided, so materializing at parse time made the whole
+machinery a no-op *before* anything was deleted, keeping the suite green at every step.
+And every internal producer already emitted complete loops: the implicit chord was purely
+a parse-time artifact. The only real breakage was four hand-written **test fixtures**
+declaring `closed: true` over three sides of a square — exactly the latent inconsistency
+`validatePath` now catches. The corpus needed **no change**, because it encodes `d`
+strings and observables rather than the internal value model.
+
+## Phase 13.6 — F22 typed geometry attributes (planned 2026-08-05, per user) — NEXT
+Change **C**: an explicitly *typed*, arbitrarily *named* attribute system on geometry
+components, in the spirit of Blender's attribute domains and USD primvars. Additive and
+non-breaking, so it lands on main; it also de-risks change **B** by showing empirically
+how much vertex-domain data real operations need. Items **U1–U6**.
+- [ ] U1: `core/attributes.js` — the value model. An attribute declares a **domain**
+      (`path | subpath | segment | vertex`) and a **type**. The type that matters is the
+      *covariance class* — how the value behaves under a map — not its storage width:
+      `invariant` (ids, tags, colors), `length` (×σ; **undefined** under anisotropy),
+      `area` (×σ²), `angle`, `point` (full affine), `vector` (linear part), `normal`
+      (inverse transpose), `side` (**flips under mirror**). Plus a propagation rule for
+      the non-transform ops: `constant | linear-in-t | recompute | drop-on-merge |
+      pick-first`, applied at `splitAt`, `cutPath` and boolean rechaining + tests
+- [ ] U2: retire `LENGTH_META_KEYS` from `affine.js` — the hardcoded six-string closed
+      world becomes a lookup on the declared type, and user-defined attributes get the
+      same treatment for free. The F14 anisotropy policy (drop rather than guess) stays,
+      now as a property of the `length` class + tests
+- [ ] U3: resolve **D-B** as an attribute rather than a special-case field: interior side
+      is `{domain:'subpath', type:'side'}`, which flips under a mirror **by
+      construction** — the bug a hand-rolled version forgets. Set it wherever an
+      operation opens a closed path; consume it in `offsetPath`/normal-driven callers
+      + tests (mirroring a cropped ring keeps "outward" outward)
+- [ ] U4: the `outMeta` request from Phase 18 (P1) becomes "set these attributes on
+      output geometry", unified with this system rather than a parallel mechanism.
+      `meta` survives as *provenance attributes* of class `invariant`, so the advisory
+      rule holds where it always applied + tests
+- [ ] U5: thread the attribute table through the existing producers, replacing ad-hoc
+      `meta` writes; the declarative table is also the thing the DSL transpiles, which is
+      the strongest argument for the design — a bespoke `meta` special case in thirty
+      functions does not port, one table plus one generic apply does
+- [ ] U6: index exports; corpus `attributes.json`; REFERENCE / DESIGN / CHANGELOG.
+      Phase 18's P1–P4 collapse into this phase where they overlap; re-scope what remains
+
+## Phase 14 — F15 SVG document model (planned 2026-08-05)
+New tree `src/svg/`. The first part of the library that is **not** portable to the C++/
+Rust targets and not zero-dependency (jsdom, per user 2026-08-05) — so it is quarantined
+behind its own directory and its own layering test: `src/svg/` may import `core/` and
+`io/`, and nothing may import `src/svg/` except `index.js`. Items **N1–N9**.
+- [x] N1: `svg/dom.js` — the host adapter, plus `svg/host-node.js` (jsdom) and
+      `svg/host-browser.js` (native `DOMParser`), selected by the `#svg-host` subpath
+      import in `package.json` under the `browser`/`default` conditions. Node resolves
+      this natively and bundlers honour it, so the browser build never pulls jsdom in and
+      **parsing stays synchronous** — a dynamic import would have made every caller async,
+      which nothing else in the library is. jsdom nodes *are* DOM nodes, so the adapter is
+      thin by design (`localName`, `attributes`, `childElements`, `textContent`,
+      `hrefOf` with the `xlink` fallback, `resolveRef` which never fetches externally)
+      rather than a wrapper re-implementing the DOM. Both hosts throw `SyntaxError` on
+      malformed XML — the browser's `DOMParser` reports it as a `<parsererror>` element
+      instead of throwing, which `host-browser.js` normalizes
+- [x] N2: `svg/units.js` — `px/pt/pc/mm/cm/in/Q` against 96 px/in; percentages against the
+      viewport with the spec's `√((w² + h²)/2)` rule for lengths that are neither
+      horizontal nor vertical; `em/ex/ch/rem` throw naming the metric they need, rather
+      than assuming a 16px default. Plus `parseNumberList` (shared by `viewBox`, `points`
+      and the transform list)
+- [x] N3: `svg/viewport.js` — `parseViewBox`, `parsePreserveAspectRatio`, and
+      `viewportTransform` following the spec algorithm directly (all nine alignments ×
+      `meet`/`slice`, nested viewport origin, zero-extent viewBox disabling the mapping).
+      Plus `svg/transform.js` — the `transform` attribute list → one F14 affine, degrees
+      converted here and nowhere else, malformed lists refused rather than ignored.
+      Layering tests added with the module: `src/svg/` may import only `core/`, `io/`, its
+      own layer and the host; nothing outside may import `src/svg/` except `index.js`
+- [ ] N4: `svg/css.js` — the practical cascade subset (per user 2026-08-05): `<style>`
+      rules with type/class/id/universal/descendant/child/grouping/attribute selectors,
+      correct specificity ordering, `!important`, presentation attributes at specificity
+      0, inline `style` above all rules, and property inheritance (`fill`, `stroke`,
+      `stroke-width`, … inherit; `opacity`, `transform`, `filter`, `clip-path` do not).
+      No media queries, no `@import`, no pseudo-classes + tests
+- [ ] N5: `svg/tree.js` — resolve the document into a **flattened instance tree**. `<use>`
+      and `<symbol>` make element→transform one-to-*many*, so the output is one node per
+      *instance* keyed by its reference chain, not a map from elements to matrices.
+      Handles `<defs>` (not rendered, only referenced), `<use>`'s implicit
+      `translate(x, y)`, and its `width`/`height` override when the target is `symbol` or
+      `svg`. Reference cycles are detected and refused + tests
+- [ ] N6: `svg/shapes.js` — `rect` (incl. the `rx`/`ry` auto-correction and "one
+      specified implies both" rule), `circle`, `ellipse` (as true arcs, not cubics),
+      `line`, `polyline`, `polygon` → Paths, carrying the source element reference and
+      its computed style in `meta` + tests (area/containment observables)
+- [ ] N7: the coordinate-space API — `toViewBox(node)` / `fromViewBox(node)` for points
+      and paths, and `between(nodeA, nodeB)` = `compose(invert(toViewBox(B)),
+      toViewBox(A))` for mapping across two different parents' local systems. Length
+      metadata rides the F14 meta policy automatically + tests
+- [ ] N8: `parseDocument(source, opts)` → `{root, instances, viewBox, width, height}`
+      and `documentPaths(doc)` → every drawable as a Path in viewBox coordinates
+      + tests on real-world SVG (design-tool export with class-based styling, nested
+      `g` transforms, a `use`d `symbol`)
+- [ ] N9: index exports + layering test; corpus `svgdoc.json`; demo
+      `examples/svg-document.html`; README / REFERENCE / DESIGN / CHANGELOG, including
+      the `package.json` "zero-dependency" claim, which this phase ends
+
+## Phase 15 — F16 vector emboss & specular shading (planned 2026-08-05)
+New module `src/shade/`. Items **O1–O4**.
+- [ ] O1: `shade/bevel.js` — the bevel band: inward `offsetPath` by the bevel width, the
+      ribbon between original and offset. Must survive offset self-intersection on thin
+      features (the medial axis), reusing F5's pruning rather than re-deriving it + tests
+- [ ] O2: `shade/lighting.js` — the key identity: for a flat bevel the surface normal is
+      `N ∝ (n₂d·cos α, sin α)` with `n₂d` the 2D boundary normal and α the bevel
+      inclination, so **diffuse intensity depends only on boundary orientation**.
+      Iso-intensity contours are therefore the points where the boundary normal hits a
+      fixed angle to the light azimuth — found by root-finding on `n(s)·L` along the
+      band, not by clipping against a half-plane + tests (a circle's terminator lands
+      exactly on the azimuth's perpendicular; a square's four sides are four constant
+      bands)
+- [ ] O3: `embossPath(pth, {light:{azimuth, elevation}, width, bands, specular:
+      {exponent, bands}})` → `{regions:[{path, intensity, kind:'diffuse'|'specular'}]}`.
+      Quantized shading as real Paths: cut the band at the threshold crossings (F6
+      `cutPath`) and rechain. Blinn-Phong specular is the same construction against
+      `H = normalize(L + V)` with `V = +z` (orthographic) + tests
+- [ ] O4: index exports + layering test (`shade/` imports `core/` only); corpus
+      `shade.json`; demo `examples/emboss.html` (light azimuth/elevation sliders);
+      REFERENCE / DESIGN / CHANGELOG
+
+## Phase 16 — F12 shape & glyph generators (planned 2026-07-21)
 New module tree `src/shapes/`. Constructions only — pure functions returning Paths, no
 new kernel concepts. Items **K1–K8**.
 - [ ] K1: `shapes/primitives.js` — `regularPolygon(n, {radius|sideLength, rotation,
@@ -462,7 +644,7 @@ new kernel concepts. Items **K1–K8**.
       demo `examples/shapes.html` (axis sliders driving a live specimen); README /
       REFERENCE / DESIGN / CHANGELOG
 
-## Phase 14 — F13 bounding volumes & shape search (planned 2026-07-21)
+## Phase 17 — F13 bounding volumes & shape search (planned 2026-07-21)
 New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
 - [ ] L1: `supportPoint(seg, direction)` — exact extreme point of a segment along a
       direction, closed form per type (Bézier: roots of `d/dt (C·u)`; arc: the extreme
@@ -500,9 +682,141 @@ New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
       + tests (exact motif found under known transforms, mirrored instance found only
       with `mirror:true`, tolerances exclude near-misses, budget truncates deterministically
       and reports which limit stopped it, cancellation returns partial results)
-- [ ] L7: `applyTransform(path, transform)` + transform composition helpers (needed by
-      L5/L6 and generally missing from the kernel); index exports + layering smoke test;
-      corpus `fit.json`; demo `examples/fit.html`; REFERENCE / DESIGN / CHANGELOG
+- [ ] L7: index exports + layering smoke test; corpus `fit.json`; demo
+      `examples/fit.html`; REFERENCE / DESIGN / CHANGELOG.
+      (The transform helpers L5/L6 need — `transformPath` and composition — were hoisted
+      into Phase 13 (F14) on 2026-08-05 and are already done; L6's `{tx,ty,angle,scale,
+      mirror}` result should be reported alongside the equivalent F14 matrix.)
+
+---
+
+# Added 2026-08-05 (second batch, per user)
+
+Four phases filed at the end of the plan, as offered. Two design questions block parts of
+them and are recorded here rather than guessed at.
+
+**Open decision D-A — there is no vertex type.** A Path is subpaths of *segments*;
+"vertices" are implicit junctions, which only `nodeNormals` currently names (as *nodes*,
+with a defined index order that already handles closed-subpath wrap and the implicit
+closing chord). Several requests below — "point indexes", "fractional point indexes",
+"metadata on vertices" — presuppose a first-class vertex the data model does not have.
+Recommendation: **keep vertices implicit and address them by node index**, reusing
+`nodeNormals`' indexing, which needs no data-model change and no new port surface. The
+alternative (a Vertex record) touches every value type and every target language.
+Consequence for metadata: a junction has nowhere of its own to store `meta`, so junction
+metadata attaches to the segment that *starts* at that junction (the final junction of an
+open subpath attaching to the segment that ends there).
+
+**Open decision D-B — interior/exterior side must not live in `meta`.** The request is
+that operations producing an open path from a closed one record which side was interior,
+and that `offset`/`normal` then *read* it. That is `meta` deciding geometry, which the
+"structurally a no-op" rule forbids and which the F14 amendment deliberately did not open
+up (transform reads `meta`, but only to keep advisory numbers honest — nothing downstream
+branches on it). Recommendation: carry it as a **first-class field on the subpath**
+(`interiorSide: 'left' | 'right' | null`), not in `meta`, because a fact that changes
+geometry must not live in a channel documented as droppable — the boolean engine and
+`cutPath` already strip `meta` wholesale, which would silently lose it. The information is
+genuinely unrecoverable once the path is open (winding tells you nothing about an open
+curve), so it does have to be carried; it just needs a load-bearing home.
+
+## Phase 18 — F17 output metadata & orientation provenance (planned 2026-08-05)
+Cross-cutting: no new module, a convention threaded through existing operations. Items
+**P1–P4**. **Sequencing note:** this is cheaper *before* Phases 16–17 than after, since
+their new code would otherwise need retrofitting — flagged for the user's call rather
+than reordered unilaterally.
+- [ ] P1: the `outMeta` option convention — every operation that produces geometry accepts
+      `{outMeta}`, merged onto newly created or altered segments *in addition to* the
+      operation's own provenance fields (which win on key collision, since they describe
+      what actually happened). Applies to `linearizePath`, `offsetPath`, `stroke`,
+      `filletPath`/`chamferPath`, `cutPath`, the boolean engine, `transformPath`,
+      `spiroToPath`, and every F15–F20 producer + tests (tag survives each op; op fields
+      are not clobbered; absent `outMeta` changes nothing)
+- [ ] P2: resolve **D-A** for metadata placement, then extend `outMeta` to junctions
+      created or altered by an operation, under the chosen convention
+- [ ] P3: resolve **D-B**, then set `interiorSide` wherever an operation opens a closed
+      path — `cutPath`, `crop` (F18), `unstroke`'s centerlines, `fillBetween` edges — and
+      *consume* it in `offsetPath` (sign of a positive offset) and `normalAt`-driven
+      callers, so "outward" stays meaningful on a path that is no longer closed
+      + tests (a cropped ring offsets outward on the same side the ring did)
+- [ ] P4: the boolean engine and `cutPath` currently strip `meta` wholesale (a rechained
+      piece has no single origin). Decide and document what they do with `outMeta` and
+      `interiorSide` specifically — the latter must survive, which is the concrete reason
+      D-B lands outside `meta` + tests
+
+## Phase 19 — F18 vertex insertion & crop (planned 2026-08-05)
+New module `src/core/edit.js`. Items **Q1–Q5**.
+- [ ] Q1: **locators** — one resolver turning any of the user's addressing modes into a
+      concrete `{subpathIndex, segIndex, t}`: absolute arc length forward/backward from an
+      existing node, node index, *fractional* node index (the proportional position
+      between adjacent nodes), and normalized path position. Reuses F14's `pointAtLength`
+      + tests (each mode agrees with the others where they overlap)
+- [ ] Q2: `insertPointAt(path, locator, opts)` — **one** function, always shape-preserving:
+      split the owning segment at `t` (kernel `splitAt`), adding a junction without moving
+      the curve + tests (geometry unchanged to EPS, node count +1, meta carried per
+      `splitAt`)
+- [ ] Q3: the remaining Q1 locator modes, which differ only in *how they choose the
+      on-path point* — not in whether it is on-path (corrected 2026-08-05, per user; an
+      earlier draft wrongly split these into a second shape-*changing* function).
+      `{toward: <point|locator>}` picks the direction along the path from the reference
+      node; `{side: 'left'|'right'}` picks it relative to the interior of a closed subpath
+      (or `interiorSide` on an open one — see D-B); distance is either absolute arc length
+      or `{proportionalTo: [a, b], factor}`, a fraction of the distance between two named
+      points + tests
+- [ ] Q4: `crop(path, from, to, opts)` — the clip. `from`/`to` are Q1 locators, so
+      distance-along-path, node index and fractional node index all work, as does
+      `{normalized:true}`. Closed subpaths crop to an open subpath (setting `interiorSide`
+      per D-B); `wrap` allows a crop that spans the seam; out-of-range clamps like
+      `pointAtLength` + tests (round-trip against `subsegment`, seam-spanning crop, whole
+      path is identity)
+- [ ] Q5: index exports; corpus `edit.json`; REFERENCE / DESIGN / CHANGELOG
+
+## Phase 20 — F19 path-along-path & markers (planned 2026-08-05)
+New module `src/warp/`. Items **R1–R6**.
+- [ ] R1: `strokeSpace(spine, opts)` — the coordinate map. A point `(u, v)` in stroke
+      space (u = arc length along the spine, v = signed offset) maps to the plane via
+      F14's frame at `pointAtLength(spine, u)`. Provides `toStrokeSpace`/`fromStrokeSpace`
+      for points and paths + tests (round-trip; a straight spine is a rigid motion)
+- [ ] R2: corner handling — the actual difficulty. At a **convex** corner the outer side
+      stretches and the map is not injective on the inner side; at a **concave** corner the
+      inner offset self-intersects. Modes: `'miter'`/`'round'`/`'bevel'` fan on the
+      outside, and overlap removal (F6 union) on the inside, with a documented fallback
+      when the pattern is deeper than the corner's radius of curvature + tests on a
+      right-angle and a cusp
+- [ ] R3: `pathAlongPath(pattern, spine, opts)` — fitting and spacing: `fit:'stretch' |
+      'repeat' | 'repeat-fit' | 'single'`, `spacing`, `align`, and `weld` (merge abutting
+      copies via F6 union, with a coincidence tolerance) + tests (arc-length spacing is
+      uniform on a curved spine; welded output is a single subpath)
+- [ ] R4: endpoint handling — `endpoints:'clip' | 'extend' | 'shrink-to-fit' | 'overhang'`
+      for a pattern that does not divide the spine length evenly + tests
+- [ ] R5: `applyMarkers(path, {start, mid, end}, opts)` — patterns placed at nodes rather
+      than continuously, with SVG's orientation semantics (`auto`, `auto-start-reverse`, a
+      fixed angle) and scaling relative to stroke width. Reuses `nodeNormals` for
+      placement and bisector orientation; F15's `<marker>` element feeds this once it lands
+      + tests
+- [ ] R6: index exports + layering test (`warp/` imports `core/` only); corpus
+      `warp.json`; demo `examples/path-along-path.html`; REFERENCE / DESIGN / CHANGELOG
+
+## Phase 21 — F20 path cleanup & resolution (planned 2026-08-05)
+New module `src/core/clean.js`. Items **S1–S5**.
+- [ ] S1: `mergeByDistance(path, tolerance, opts)` — weld nodes within `tolerance`.
+      `scope:'subpath' | 'connected' | 'path'` limits which nodes may merge, and
+      `normalDot:[lo, hi]` restricts merging to node pairs whose normals agree within a
+      range, so a fold-back is not welded to its own neighbour + tests
+- [ ] S2: `dissolveDegenerate(path, opts)` — drop near-zero-length segments, empty
+      subpaths, and duplicate consecutive points; optionally rejoin subpaths whose
+      endpoints are coincident within tolerance (same `normalDot` gate) + tests
+- [ ] S3: `adjustResolution(path, {resolution, tolerance})` — one axis, lossless at both
+      ends by construction, which is what makes it coherent as a single knob:
+      *maximum resolution* + ε tolerance merges every run of collinear line segments into
+      one line and every run of arcs sharing a center and radii into one arc (the exact
+      inverse of subdivision); *no minimum resolution* + ε tolerance dissolves
+      near-zero-length segments. Between the two it retargets segment density against the
+      deviation tolerance, reusing F5's `fitCubicChain` rather than re-deriving a fitter
+      + tests (a subdivided circle rebuilds as arcs; a flattened cubic re-fits within
+      tolerance; both extremes are geometry-preserving to EPS)
+- [ ] S4: `cleanPath(path, opts)` — the ordered composition of S1–S3 with one options
+      object, since the order matters (dissolve → merge → resolution) + tests
+- [ ] S5: index exports; corpus `clean.json`; REFERENCE / DESIGN / CHANGELOG
 
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
@@ -511,6 +825,14 @@ Phases 9 (F7) and 10 (F8) complete — 396 tests passing.
 Phase 11 (F10 corner treatments) complete incl. the demo — 484 tests passing.
 Phase 12 (F11 centerline recovery) complete incl. the demo — 551 tests passing. J9
 (variable-width recovery) was removed from planning rather than deferred; see above.
-Next: F12 shape/glyph generators (Phase 13) → F13 bounding volumes & shape search
-(Phase 14). Phases 11–14 were all added 2026-07-21 and are absent from the original
-brief._
+Phase 13 (F14 affine transforms + path-global parameterization) complete — 585 tests
+passing.
+Next: F15 SVG document model (Phase 14) → F16 emboss/shading (Phase 15) → F12
+shape/glyph generators (Phase 16) → F13 bounding volumes & shape search (Phase 17) →
+F17 metadata/orientation sweep (Phase 18) → F18 vertex insertion & crop (Phase 19) →
+F19 path-along-path & markers (Phase 20) → F20 path cleanup (Phase 21).
+Phases 11–14 were added 2026-07-21; phases 13–15 (F14–F16) and 18–21 (F17–F20) on
+2026-08-05, per user; all are absent from the original brief. F12/F13 kept their feature
+IDs and moved back to Phases 16/17 — phase numbers track execution order, feature IDs do
+not. Open decisions **D-A** (no vertex type) and **D-B** (interior side must not live in
+`meta`) block parts of Phases 18–19; see the second-batch header above._

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePath } from '../../src/io/svg.js';
 import { path, subpath } from '../../src/core/path.js';
-import { boundarySegments } from '../../src/core/cut.js';
 import { pointAt } from '../../src/core/segment.js';
 import { pathCorners } from '../../src/core/corners.js';
 
@@ -28,7 +27,7 @@ test('pathCorners: a closed square has four right-angle corners, seam included',
 
 test('pathCorners: indices address the two segments that actually meet', () => {
   const square = parsePath('M0 0 L4 0 L4 4 L0 4 Z');
-  const segs = boundarySegments(square.subpaths[0]);
+  const segs = square.subpaths[0].segments;
   for (const c of pathCorners(square)) {
     const arrives = pointAt(segs[c.inIndex], 1);
     const leaves = pointAt(segs[c.outIndex], 0);

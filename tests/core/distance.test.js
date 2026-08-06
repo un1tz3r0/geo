@@ -239,13 +239,17 @@ test('nearestPathToPath: crossing and touching boundaries report zero', () => {
   assert.ok(nearestPathToPath(a, touching).distance < 1e-9);
 });
 
-test('nearestPathToPath: closing chord participates (addressed as segments.length)', () => {
+test('nearestPathToPath: the closing chord is an ordinary segment', () => {
   // Triangle written without an explicit closing edge: the nearest feature of `b` is the
-  // implicit Z chord from (6,6) back to (0,0).
+  // chord from (6,6) back to (0,0). Since F21 materializes it at parse time, it is the
+  // last real segment — there is no longer a special `segIndex === segments.length`
+  // address for boundary geometry that is not in the segment list.
   const tri = parsePath('M0 0 L6 0 L6 6 Z');
+  const segs = tri.subpaths[0].segments;
+  assert.equal(segs.length, 3, 'Z contributed a real segment');
   const probe = parsePath('M-2 4 L-1 4'); // sits left of the chord, far from the drawn edges
   const got = nearestPathToPath(probe, tri);
-  assert.equal(got.b.segIndex, tri.subpaths[0].segments.length, 'hit reported on the chord');
+  assert.equal(got.b.segIndex, segs.length - 1, 'hit reported on the chord segment');
   assert.ok(got.distance <= brutePathDistance(probe, tri) + 1e-6);
 });
 

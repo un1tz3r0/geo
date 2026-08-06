@@ -42,7 +42,6 @@ import { matchedRuns, oppositePoint } from './distance.js';
 import { nearestPointToPath } from './nearest.js';
 import { simplify } from './boolean.js';
 import { containsPoint } from './winding.js';
-import { boundarySegments } from './cut.js';
 import { meetExtended } from './corners.js';
 import { arcCenter } from './arc.js';
 import { fitCubicChain, CHECK_TS } from './fitcurve.js';
@@ -230,7 +229,7 @@ const cyc = (a, b, total) => ((b - a) % total + total) % total;
 
 /** One closed boundary loop of a region, indexed by arc length. */
 function loopOf(pth, index) {
-  const segs = boundarySegments(pth.subpaths[index]);
+  const segs = pth.subpaths[index].segments;
   const lens = segs.map(arcLength);
   const starts = [];
   let acc = 0;
@@ -362,7 +361,7 @@ function mergeChain(segs, tol) {
 // a fixed epsilon off the boundary would fail on exactly the thin shapes this module is
 // about.
 function interiorProbe(loopPath) {
-  const segs = boundarySegments(loopPath.subpaths[0]);
+  const segs = loopPath.subpaths[0].segments;
   let best = 0;
   for (let i = 1; i < segs.length; i++) {
     if (arcLength(segs[i]) > arcLength(segs[best])) best = i;
@@ -981,7 +980,7 @@ function vote(styles, fallback) {
 function boundaryPoints(pth, per) {
   const out = [];
   for (let si = 0; si < pth.subpaths.length; si++) {
-    for (const seg of boundarySegments(pth.subpaths[si])) {
+    for (const seg of pth.subpaths[si].segments) {
       for (let i = 0; i < per; i++) out.push(pointAt(seg, (i + 0.5) / per));
     }
   }

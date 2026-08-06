@@ -6,7 +6,6 @@ import { simplify } from '../../src/core/boolean.js';
 import { path } from '../../src/core/path.js';
 import { pathArea, subpathArea } from '../../src/core/area.js';
 import { containsPoint } from '../../src/core/winding.js';
-import { boundarySegments } from '../../src/core/cut.js';
 import { nearestPointToPath } from '../../src/core/nearest.js';
 import { arcCenter } from '../../src/core/arc.js';
 import { pointAt, startPoint, endPoint } from '../../src/core/segment.js';
@@ -184,7 +183,7 @@ test('segmentRegions: two strokes of different widths and a blob, told apart', (
 function deviation(a, b) {
   let worst = 0;
   for (const sp of a.subpaths) {
-    for (const seg of boundarySegments(sp)) {
+    for (const seg of sp.segments) {
       for (let i = 0; i <= 16; i++) {
         const q = nearestPointToPath(pointAt(seg, i / 16), b);
         if (q !== null) worst = Math.max(worst, q.dist);

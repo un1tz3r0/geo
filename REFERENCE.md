@@ -145,17 +145,24 @@ including the original edges — so `radiusRange` is what says which bridges are
 
 ## Paths
 
-- `subpath(segments, {closed?}) → {segments, closed}`
+- `subpath(segments, {closed?}) → {segments, closed}` — **a closed subpath's segments
+  form the whole loop** (F21): its last segment ends where its first begins. There is no
+  implicit closing chord, so a loop may be closed by a curve, and the closing segment
+  carries `meta` like any other. `Z` materializes that segment at parse time.
 - `path(subpaths, {fillRule?}) → {subpaths, fillRule}` — `fillRule ∈ {NONZERO, EVENODD}`.
-- `subpathStart(sp)`, `subpathEnd(sp)`.
+- `subpathStart(sp)`, `subpathEnd(sp)` — equal for a well-formed closed subpath.
 - `pathBoundingBox(path) → {minX, minY, maxX, maxY} | null` — exact union of segment
   boxes; `null` for an empty path.
-- `closingChord(sp) → line | null` — the implicit straight closing segment of a closed
-  subpath (SVG `Z` geometry), or `null` when open/empty/already coincident. Boundary
-  walks (sampling, node normals, nearest-point) include it; a hit on it reports
-  `segIndex = segments.length`.
+- `validatePath(path) → string[]` — structural problems, empty when well formed: a closed
+  subpath whose loop does not close, or consecutive segments that do not meet. A
+  reporting function, not a constructor check — construction stays allocation-cheap and
+  well-formedness stays a documented contract, as with immutability.
 - `reverseSubpath(sp) → Subpath` — segment order and each segment reversed; `closed`
-  preserved.
+  preserved (no special case for the closing segment, since it is in the list).
+
+Fill-oriented operations (winding, area, rasterization) implicitly close *every* subpath,
+open ones included, per SVG fill semantics. That is a separate rule from closure and is
+unaffected by F21.
 
 ## Nearest point / sampling (F2, F3)
 
@@ -172,6 +179,48 @@ including the original edges — so `radiusRange` is what says which bridges are
   tangentOut}]` — per segment junction; `normal` is the unit angle-bisector (miter)
   direction `normalize(perp(tIn) + perp(tOut))`, falling back to `perp(tIn)` at a 180°
   cusp; open endpoints repeat their single tangent.
+
+- `pathLength(path, {subpath?}) → number` — total boundary arc length, summed over
+  subpaths, each including its implicit closing chord when closed.
+- `pointAtLength(path, s, {subpath?, normalized?}) → {subpathIndex, segIndex, t, s,
+  point, tangent, normal} | null` — the point a given arc length along the path.
+  Subpaths traverse in order and their lengths accumulate, so a multi-subpath path is one
+  continuous parameterization; `subpath` restricts to one, `normalized` takes `s` as a
+  fraction u ∈ [0, 1] of whichever total applies. Out-of-range `s` clamps (matching
+  `tAtLength`); `null` when there is nothing to walk. Same record shape as `samplePath`.
+
+## Affine transforms (F14)
+
+Value type `{a, b, c, d, e, f}` in SVG `matrix()` order: `x' = a·x + c·y + e`,
+`y' = b·x + d·y + f`. Exposed both top-level and as the `Affine` namespace.
+
+- `affine(a,b,c,d,e,f)`, `IDENTITY`, `translation(tx, ty)`, `scaling(sx, sy = sx)`,
+  `rotation(angle, center?)`, `skewX(angle)`, `skewY(angle)` — constructors (angles in
+  radians).
+- `compose(outer, inner)` — the product applying `inner` first, so a child's effective
+  transform is `compose(parentTransform, childTransform)`. `composeAll(ms)` composes a
+  list outermost-first (the order transforms appear walking down a tree); empty = identity.
+- `determinant(m)`, `isInvertible(m)`, `invert(m)` — `invert` **throws** `RangeError` on a
+  singular map rather than returning infinities.
+- `applyPoint(m, p)` (translation included), `applyVector(m, v)` (linear part only — how
+  tangents map), `applyNormal(m, n)` — the **inverse transpose**, normalized. Normals are
+  covectors; under anisotropy `applyVector` would tilt them off the surface.
+- `singularValues(m) → [σ₁, σ₂]` — max and min stretch factors, σ₁ ≥ σ₂ ≥ 0.
+- `classify(m) → {kind, mirror, degenerate, determinant, singularValues, anisotropy,
+  scale}` — `kind` is the narrowest of `identity | translation | rigid | similarity |
+  affine | degenerate`; `mirror` (negative determinant) is independent, since a mirrored
+  map can still be rigid; `scale` is the uniform factor for a similarity, else `null`.
+- `isShapePreserving(m)` — true exactly for similarities (angles and length *ratios*
+  preserved). `isAffine(m)` is a **validity check** (finite entries): a 2×3 matrix is
+  affine by construction, and every SVG `transform` production is too, so use `classify`
+  for the question you actually mean.
+- `transformSegment(seg, m, {meta?})`, `transformSubpath`, `transformPath` — preserve true
+  segment types. Béziers map by control points; arcs stay arcs (`transformArc`), with
+  `largeArc` preserved and `sweep` flipped exactly when the determinant is negative.
+  Throws `RangeError` on a singular map. `meta` is `'auto'` (default) | `'keep'` |
+  `'drop'`: `'auto'` scales length-valued `meta` fields by σ under a similarity and drops
+  them under anisotropy (setting `lengthsDropped`), because no scalar offset distance is
+  correct there — offsetting does not commute with a non-uniform affine.
 
 ## Nearest path → path (F7)
 

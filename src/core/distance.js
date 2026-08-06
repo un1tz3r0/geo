@@ -33,7 +33,6 @@ import {
 } from './segment.js';
 import { arcCenter } from './arc.js';
 import { intersectSegments } from './intersections.js';
-import { boundarySegments } from './cut.js';
 import { pathBoundingBox } from './path.js';
 import { containsPoint } from './winding.js';
 import { sub, dot, len2, dist } from './vec2.js';
@@ -278,12 +277,12 @@ function boxDistance(p, q) {
 }
 
 // Every drawn boundary segment of a path, tagged with its address. Closed subpaths
-// contribute their implicit closing chord, which reports segIndex = segments.length —
+// carry their closing segment in the segment list (F21) —
 // the same addressing convention as nearestPointToPath.
 function addressedSegments(pth) {
   const out = [];
   for (let si = 0; si < pth.subpaths.length; si++) {
-    const segs = boundarySegments(pth.subpaths[si]);
+    const segs = pth.subpaths[si].segments;
     for (let gi = 0; gi < segs.length; gi++) {
       out.push({ subpathIndex: si, segIndex: gi, seg: segs[gi], box: boundingBox(segs[gi]) });
     }
@@ -651,7 +650,7 @@ function castRay(pth, p, dir, near, far) {
 export function oppositePoint(pth, loc, opts = {}) {
   const sp = pth.subpaths[loc.subpathIndex];
   if (sp === undefined) return null;
-  const segs = boundarySegments(sp);
+  const segs = sp.segments;
   const seg = segs[loc.segIndex];
   if (seg === undefined) return null;
 
