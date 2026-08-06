@@ -588,12 +588,15 @@ behind its own directory and its own layering test: `src/svg/` may import `core/
       until someone opens a browser. REFERENCE / DESIGN / CHANGELOG updated, and the
       "zero-dependency" claim narrowed to "the kernel is dependency-free"
 
-## Phase 15 — F16 vector emboss & specular shading (planned 2026-08-05)
+## Phase 15 — F16 vector emboss & specular shading ✅
 New module `src/shade/`. Items **O1–O4**.
-- [ ] O1: `shade/bevel.js` — the bevel band: inward `offsetPath` by the bevel width, the
-      ribbon between original and offset. Must survive offset self-intersection on thin
-      features (the medial axis), reusing F5's pruning rather than re-deriving it + tests
-- [ ] O2: `shade/lighting.js` — the key identity: for a flat bevel the surface normal is
+- [x] O1: the bevel band — built as `P ∩ stroke(∂P, 2w)` rather than the planned
+      erode-and-subtract. The planned form does not work: an inward offset is local by
+      design (F5 leaves self-intersection to F6) and simplifying it keeps four spurious
+      slivers per convex corner instead of the eroded core. Stroking the boundary
+      sidesteps the medial axis entirely — exact on a square and a circle, and a shape
+      thinner than 2w correctly comes back as all band
+- [x] O2: `shade/lighting.js` — the key identity: for a flat bevel the surface normal is
       `N ∝ (n₂d·cos α, sin α)` with `n₂d` the 2D boundary normal and α the bevel
       inclination, so **diffuse intensity depends only on boundary orientation**.
       Iso-intensity contours are therefore the points where the boundary normal hits a
@@ -601,14 +604,24 @@ New module `src/shade/`. Items **O1–O4**.
       band, not by clipping against a half-plane + tests (a circle's terminator lands
       exactly on the azimuth's perpendicular; a square's four sides are four constant
       bands)
-- [ ] O3: `embossPath(pth, {light:{azimuth, elevation}, width, bands, specular:
-      {exponent, bands}})` → `{regions:[{path, intensity, kind:'diffuse'|'specular'}]}`.
+- [x] O3: `embossPath(pth, {...})` → `{band, regions:[{path, intensity, kind}], model}`.
       Quantized shading as real Paths: cut the band at the threshold crossings (F6
       `cutPath`) and rechain. Blinn-Phong specular is the same construction against
       `H = normalize(L + V)` with `V = +z` (orthographic) + tests
-- [ ] O4: index exports + layering test (`shade/` imports `core/` only); corpus
-      `shade.json`; demo `examples/emboss.html` (light azimuth/elevation sliders);
+- [x] O4: index exports + layering test (`shade/` imports `core/` only); corpus
+      `shade.json` (14 cases, including `tilingError` — the observable that caught both
+      partition bugs); demo `examples/emboss.html`, its shapes validated by a test;
       REFERENCE / DESIGN / CHANGELOG
+
+**What the tests caught, for the record.** Three defects that a visual check would have
+passed: bands double-counting the corner square (fixed by running end rungs along the
+angle **bisector**, which adjacent sectors agree on); sectors on narrow features reaching
+through to the far side of the same boundary and claiming it twice (fixed by making
+regions disjoint in order); and a hole's bevel facing the wrong way, because
+away-from-material is the opposite of away-from-its-own-winding for a hole. Also a 200×
+performance bug: sizing the scan from `FLATNESS` asked for 40,000 samples of a square and
+spent them all on arc-length quadrature — 4000 ms → 20 ms once the walker measured once
+and the scan was sized by segment count.
 
 ## Phase 16 — F12 shape & glyph generators (planned 2026-07-21)
 New module tree `src/shapes/`. Constructions only — pure functions returning Paths, no
@@ -861,7 +874,8 @@ delivered (the closing chord by F21, discontinuity detection by `validatePath`),
 files walk `sp.segments`, so it is a storage/editing model rather than an algorithmic one.
 Revisit when vertex-domain attributes or per-junction continuity constraints become
 load-bearing; deferring is cheap because the corpus is model-independent.
-Next: F16 emboss/shading (Phase 15) → F12
+Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
+Next: F12
 shape/glyph generators (Phase 16) → F13 bounding volumes & shape search (Phase 17) →
 F17 metadata/orientation sweep (Phase 18) → F18 vertex insertion & crop (Phase 19) →
 F19 path-along-path & markers (Phase 20) → F20 path cleanup (Phase 21).

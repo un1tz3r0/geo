@@ -854,24 +854,65 @@ same paths. `tests/corpus/svgdoc.json` pins that down as SVG source in, serializ
 data (or a computed property, or an instance count) out — parser-independent by
 construction.
 
-## Vector emboss & specular shading (Phase 15, F16) — planned
+## Vector emboss & specular shading (Phase 15, F16)
 
-New module `src/shade/`, `core/`-only imports. The construction is a bevel band — the
-ribbon between the path and its inward offset — shaded by a 3D lighting model.
+New module `src/shade/`, `core/`-only imports — portable, and part of the DSL translation.
 
-The identity that makes it path-native rather than pixel-native: for a flat bevel the
-surface normal is `N ∝ (n₂d·cos α, sin α)`, where `n₂d` is the 2D boundary normal and α the
-bevel inclination. Diffuse intensity `N·L` therefore **depends only on boundary
-orientation**. Iso-intensity contours are exactly the points where the boundary normal
-makes a fixed angle with the light azimuth, so the bands are found by root-finding on
-`n(s)·L` along the band and cutting there (F6 `cutPath`) — not by clipping against a
-half-plane. Blinn-Phong specular is the same construction against `H = normalize(L + V)`
-with `V = +z` (orthographic).
+### The identity
 
-Output is therefore quantized shading as **real Paths** with intensity values, which
-compose with the rest of the library and export as SVG. A continuously shaded, rounded
-"pillow" emboss is a different deliverable: it needs the distance field's gradient, which
-is `src/raster/` work, and it produces pixels the kernel cannot consume.
+For a flat bevel rising at slope angle α from the base plane, the surface normal at a
+boundary point is
+
+```
+N = (n · sin α,  cos α)
+```
+
+where `n` is the **2D outward normal** there. Derived rather than asserted (see
+`lighting.js`): with `n = (1,0,0)` and tangent `t = (0,1,0)`, the in-face tangent walking
+inward is `u = (−w, 0, h)/L`, and `t × u = (sin α, 0, cos α)`. It degenerates correctly at
+both ends — α = 0 is a flat top with `N = ẑ`, α = 90° a vertical wall with `N = n` — and
+both limits are pinned by tests.
+
+The consequence is the whole design: **intensity depends on the boundary only through the
+normal angle**. Iso-intensity contours are therefore not curves to be marched through a
+field; they are the finitely many parameter values where the normal angle hits a level,
+and `N·D` collapses to a single cosine, so `isoNormalAngles` solves them in closed form —
+at most two per turn. Blinn-Phong specular is the same construction against
+`H = normalize(L + V)` with `V = +z`.
+
+### Three things the construction got wrong first, and why
+
+**The band is a stroke, not an erosion.** The obvious `difference(P, offset(P, −w))` does
+not work: an inward offset is *local* by design (F5 leaves self-intersection to F6), and
+simplifying it keeps four spurious slivers per convex corner rather than the eroded core.
+`P ∩ stroke(∂P, 2w)` sidesteps erosion entirely — exact (700 on a 40×40 square with w=5,
+a circle to 3e-13), correct on shapes thinner than 2w where the band *is* the whole shape,
+and needing no medial-axis reasoning.
+
+**"Outward" is a question about the fill, not the winding.** A hole's own enclosed region
+is the empty part, so away-from-material is *into* the hole — the opposite of what its
+orientation says. `awayFromFillSign` probes `containsPoint`, which answers the question
+actually being asked for outer loops and holes alike with no case analysis.
+
+**Bands must be a partition, and two separate effects break that.** At a corner, a rung
+perpendicular to one side hands the corner square to both neighbours, so end rungs follow
+the **angle bisector**, which adjacent sectors agree on. And on narrow features — a star's
+points — a sector deep enough to span the band reaches through to the far side of the same
+boundary; regions are therefore made disjoint in order. Where runs genuinely compete the
+earlier one wins: arbitrary, but a partition. `tilingError` is in the corpus for exactly
+this reason, and it is what caught both bugs.
+
+### Performance
+
+The scan is sized by **segment count, not by a length tolerance**. Deriving it from
+`FLATNESS` (1e-3) asked for forty thousand samples of a square and spent them all
+re-running arc-length quadrature, at four seconds per emboss. Sampling resolves
+*orientation*, exact boundaries come from bisection anyway, and the boundary walker
+measures its segments once — together, 4000 ms → 20 ms.
+
+Output is regions with intensity values, not pixels: they compose with the rest of the
+library and serialize as SVG. A continuously shaded, rounded "pillow" emboss is a
+different deliverable — it needs the distance field's gradient, which is raster work.
 
 ## Shape & glyph generators (Phase 16, F12) — planned
 

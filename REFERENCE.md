@@ -488,6 +488,35 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Emboss & specular shading (F16)
+
+Quantized bevel shading as real Paths. `Shade` namespace plus `embossPath`/`bevelBand` at
+the top level.
+
+- `embossPath(path, opts) → {band, regions, model}` — `regions` are
+  `{path, intensity, kind, subpathIndex}` with `kind ∈ {'diffuse','specular'}`, ascending
+  in intensity. Options: `width` (4), `azimuth` (−45°), `elevation` (45°), `bevelAngle`
+  (45°, the slope from the base plane), `bands` (4), `specularBands` (2; `0` to skip),
+  `exponent` (24), `tolerance`, `join`.
+  The regions **partition** the band — they tile it without overlap, including on shapes
+  with holes and on narrow features where sectors would otherwise double-claim.
+  Each region carries typed attributes: `origin:'emboss'`, `kind`, `intensity`, a
+  `length`-typed `bevelWidth` and a `direction`-typed `lightAzimuth`, so a transform
+  rescales and rotates them correctly.
+- `bevelBand(path, width, {tolerance?, join?}) → Path` — the ribbon inside the boundary,
+  built as `path ∩ stroke(∂path, 2·width)`. A shape thinner than `2·width` correctly comes
+  back as all band. `bevelBandsBySubpath` returns it partitioned per boundary.
+- `Shade.shadingModel(opts)` → `{azimuth, elevation, alpha, light, half, exponent}`.
+- `Shade.diffuseAt(psi, model)` / `Shade.specularAt(psi, model)` — intensity at a boundary
+  whose **outward normal angle** is `psi`. That is the only geometric input: two points
+  with parallel normals are lit identically wherever they sit.
+- `Shade.isoNormalAngles(level, alpha, d) → number[]` — the normal angles where `N·D`
+  equals `level`, in closed form; at most two per turn, `[]` when unreachable or when the
+  bevel is flat. `Shade.dotAt`, `Shade.dotRange`, `Shade.terminatorAngles(model)`.
+- `Shade.outwardNormalSign(sp)` — out of a subpath's *own* region, from orientation.
+  `Shade.awayFromFillSign(path, walker, eps)` — away from the *material*, by probing the
+  fill. **They disagree on holes**, and the second is the one lighting uses.
+
 ## SVG documents (F15) — `@geo/paths/svg`
 
 A **separate entry point**: `import { parseDocument } from '@geo/paths/svg'`. This is the

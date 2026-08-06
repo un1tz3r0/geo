@@ -186,6 +186,11 @@ export { fillBetween, areaBetween } from './core/between.js';
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';
 
+// --- vector emboss & specular shading (F16) ---
+// `Shade` namespace plus the two entry points.
+export * as Shade from './shade/index.js';
+export { embossPath, bevelBand } from './shade/emboss.js';
+
 // --- raster (F4) ---
 export { rasterize } from './raster/rasterize.js';
 export { fitTransform } from './raster/edges.js';

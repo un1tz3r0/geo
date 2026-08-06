@@ -1,0 +1,158 @@
+<title>Emboss & specular — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Emboss &amp; specular</h1>
+  <span class="sub">bevel bands as real paths — shading cut, not rasterized</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { parsePath, pathBoundingBox, pathArea, embossPath, Shade, vec2 } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawLine, drawText } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { makePanel } from './common/ui.js';
+
+  const SHAPES = {
+    Rounded: 'M20 60 L20 30 A30 30 0 0 1 80 30 L80 60 A30 30 0 0 1 20 60 Z',
+    Ring: 'M10 60 A50 50 0 0 1 110 60 A50 50 0 0 1 10 60 Z M35 60 A25 25 0 0 0 85 60 A25 25 0 0 0 35 60 Z',
+    Star: 'M60 8 L74 44 L112 46 L82 70 L92 106 L60 85 L28 106 L38 70 L8 46 L46 44 Z',
+    Bar: 'M10 40 L110 40 L110 80 L10 80 Z',
+  };
+
+  const canvas = document.getElementById('c');
+  const state = { shape: 'Rounded', result: null, ms: 0 };
+
+  function recompute() {
+    const p = parsePath(SHAPES[state.shape]);
+    const t0 = performance.now();
+    state.result = embossPath(p, {
+      width: panel.get('width'),
+      azimuth: (panel.get('azimuth') * Math.PI) / 180,
+      elevation: (panel.get('elevation') * Math.PI) / 180,
+      bevelAngle: (panel.get('bevel') * Math.PI) / 180,
+      bands: panel.get('bands'),
+      specularBands: panel.get('specular') ? 2 : 0,
+      exponent: panel.get('exponent'),
+      tolerance: 0.05,
+    });
+    state.ms = performance.now() - t0;
+    state.shape0 = p;
+    const box = pathBoundingBox(p);
+    if (box) stage.fitTo(box, 56);
+    stage.render();
+    report();
+  }
+
+  // Intensity → a grey, so the banding is legible as shading rather than as colour.
+  const grey = (t) => {
+    const v = Math.round(40 + 200 * Math.min(1, Math.max(0, t)));
+    return `rgb(${v},${v},${v})`;
+  };
+
+  const stage = makeStage(canvas, (ctx, view, dims) => {
+    clear(ctx, dims);
+    drawGrid(ctx, view, dims, 20);
+    const r = state.result;
+    if (!r) return;
+
+    // The un-bevelled core, then the diffuse bands, then the specular highlight on top.
+    drawPath(ctx, view, state.shape0, { fill: grey(0.55) });
+    for (const region of r.regions) {
+      if (region.kind !== 'diffuse') continue;
+      drawPath(ctx, view, region.path, { fill: grey(region.intensity) });
+    }
+    for (const region of r.regions) {
+      if (region.kind !== 'specular') continue;
+      drawPath(ctx, view, region.path, { fill: `rgba(255,255,255,${0.35 + 0.5 * region.intensity})` });
+    }
+    if (panel.get('outlines')) {
+      for (const region of r.regions) {
+        drawPath(ctx, view, region.path, { stroke: palette.primary, width: 0.75 });
+      }
+    }
+
+    // The light azimuth, drawn from the shape's centre.
+    const box = pathBoundingBox(state.shape0);
+    if (box) {
+      const cx = (box.minX + box.maxX) / 2;
+      const cy = (box.minY + box.maxY) / 2;
+      const len = Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.6;
+      const a = r.model.azimuth;
+      const from = view.toScreen(vec2(cx, cy));
+      const to = view.toScreen(vec2(cx + Math.cos(a) * len, cy + Math.sin(a) * len));
+      drawLine(ctx, from, to, { stroke: palette.secondary, width: 2, dash: [6, 4] });
+      drawText(ctx, 'light', { x: to.x + 6, y: to.y }, { fill: palette.secondary });
+    }
+  });
+
+  function report() {
+    const r = state.result;
+    if (!r) return;
+    const diffuse = r.regions.filter((x) => x.kind === 'diffuse');
+    const spec = r.regions.filter((x) => x.kind === 'specular');
+    const bandArea = Math.abs(pathArea(r.band));
+    const covered = diffuse.reduce((s, x) => s + Math.abs(pathArea(x.path)), 0);
+    const segs = r.regions.reduce(
+      (n, x) => n + x.path.subpaths.reduce((m, sp) => m + sp.segments.length, 0),
+      0,
+    );
+    panel.setReadout(
+      'info',
+      [
+        `${diffuse.length} diffuse band${diffuse.length === 1 ? '' : 's'}` +
+          (spec.length ? `, ${spec.length} specular` : ''),
+        `band area ${bandArea.toFixed(1)}, bands cover ${covered.toFixed(1)}`,
+        `tiling error ${(covered - bandArea).toExponential(1)}`,
+        `${segs} segments total · ${state.ms.toFixed(1)} ms`,
+      ].join('\n'),
+    );
+    // The terminator directions are a closed-form property of the model, not of the shape.
+    const term = Shade.terminatorAngles(r.model);
+    panel.setReadout(
+      'terminator',
+      term.length
+        ? term.map((a) => `${((a * 180) / Math.PI).toFixed(1)}°`).join('  /  ')
+        : 'none — the whole bevel is lit',
+    );
+  }
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'select', id: 'shape', label: 'Shape', options: Object.keys(SHAPES), value: 'Rounded' },
+      { type: 'group', label: 'Light' },
+      { type: 'slider', id: 'azimuth', label: 'Azimuth', min: -180, max: 180, step: 1, value: -45, fmt: (v) => `${v}°` },
+      { type: 'slider', id: 'elevation', label: 'Elevation', min: 0, max: 90, step: 1, value: 40, fmt: (v) => `${v}°` },
+      { type: 'group', label: 'Bevel' },
+      { type: 'slider', id: 'width', label: 'Width', min: 1, max: 20, step: 0.5, value: 8, fmt: (v) => v.toFixed(1) },
+      { type: 'slider', id: 'bevel', label: 'Slope', min: 5, max: 90, step: 1, value: 55, fmt: (v) => `${v}°` },
+      { type: 'group', label: 'Shading' },
+      { type: 'slider', id: 'bands', label: 'Diffuse bands', min: 2, max: 12, step: 1, value: 6 },
+      { type: 'toggle', id: 'specular', label: 'Specular highlight', value: true },
+      { type: 'slider', id: 'exponent', label: 'Exponent', min: 2, max: 64, step: 1, value: 24 },
+      { type: 'toggle', id: 'outlines', label: 'Show band outlines', value: false },
+      { type: 'group', label: 'Result' },
+      { type: 'readout', id: 'info', label: '' },
+      { type: 'readout', id: 'terminator', label: 'Terminator' },
+    ],
+    (id) => {
+      if (id === 'shape') state.shape = panel.get('shape');
+      if (id === 'outlines') {
+        stage.render();
+        return;
+      }
+      recompute();
+    },
+  );
+
+  recompute();
+</script>

@@ -123,6 +123,11 @@
       thumb: unstrokeOutline && unstrokeCenter ? thumbPair(unstrokeOutline, unstrokeCenter) : '',
     },
     {
+      href: 'emboss.html', title: 'Emboss & specular', live: true,
+      desc: 'Bevel shading as real paths, not pixels: the band is cut into quantized diffuse and specular regions at the exact arc lengths where the boundary normal crosses an intensity threshold. Drag the light around and watch the bands re-cut. The readout shows the tiling error — the bands partition the ribbon, so it stays at machine epsilon.',
+      thumb: '',
+    },
+    {
       href: 'svg-document.html', title: 'SVG documents', live: true,
       desc: 'A whole SVG document resolved to paths in viewBox coordinates: the CSS cascade with real specificity, nested viewports (including preserveAspectRatio="none"), and <use>/<symbol> instancing — where one element becomes many instances with different transforms and different computed styles. Hover any shape for its instance key, coordinate space and style.',
       thumb: '',

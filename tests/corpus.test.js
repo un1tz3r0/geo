@@ -36,6 +36,8 @@ import { attr, reverseAttributes } from '../src/core/attributes.js';
 import { transformAttribute } from '../src/core/affine.js';
 import { interiorSideOf } from '../src/core/area.js';
 import { parseDocument, documentPaths } from '../src/svg/document.js';
+import { dotAt, isoNormalAngles, lightVector } from '../src/shade/lighting.js';
+import { bevelBand, embossPath } from '../src/shade/emboss.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -76,6 +78,23 @@ const OPS = {
     return inst === undefined ? null : inst.style[args.prop] ?? null;
   },
   'svgdoc.instanceCount': (input) => parseDocument(input, {}).instances.length,
+  // F16. The lighting model is closed form and the banding is exact, so both are pinned
+  // as numbers rather than as pictures. `tilingError` is the load-bearing one: the bands
+  // must *partition* the ribbon, which is what catches both double-counting at corners
+  // and sectors leaking across a thin wall into another boundary's band.
+  'shade.dot': (input, args) =>
+    dotAt(args.psi, args.alpha, lightVector(args.azimuth, args.elevation)),
+  'shade.iso': (input, args) =>
+    isoNormalAngles(args.level, args.alpha, lightVector(args.azimuth, args.elevation)).sort(
+      (a, b) => a - b,
+    ),
+  'shade.bandArea': (input, args) => Math.abs(pathArea(bevelBand(parsePath(input), args.width))),
+  'shade.bandCount': (input, args) => embossPath(parsePath(input), args).regions.length,
+  'shade.tilingError': (input, args) => {
+    const got = embossPath(parsePath(input), args);
+    const total = got.regions.reduce((s, r) => s + Math.abs(pathArea(r.path)), 0);
+    return total - Math.abs(pathArea(got.band));
+  },
   'kernel.arcLength': (input) => arcLength(firstSeg(input)),
   'kernel.boundingBox': (input) => boundingBox(firstSeg(input)),
   'path.windingAt': (input, args) => windingAt(parsePath(input), args.q),

@@ -167,6 +167,43 @@ test('public API exposes the spiro surface (Phase 8, F9)', () => {
   assert.equal(back[0].points.length, 3);
 });
 
+test('shade (src/shade) imports only from core/ or its own layer', () => {
+  const shadeDir = join(here, '..', 'src', 'shade');
+  const importRe = /from\s+['"]([^'"]+)['"]/g;
+  for (const f of readdirSync(shadeDir)) {
+    if (!f.endsWith('.js')) continue;
+    const src = readFileSync(join(shadeDir, f), 'utf8');
+    for (const m of src.matchAll(importRe)) {
+      const spec = m[1];
+      assert.ok(
+        spec.startsWith('./') || spec.startsWith('../core/'),
+        `${f}: import '${spec}' must stay within shade/ or ../core/`,
+      );
+    }
+  }
+});
+
+test('public API exposes the emboss surface (Phase 15, F16)', () => {
+  for (const name of ['Shade', 'embossPath', 'bevelBand']) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, embossPath, bevelBand, pathArea, validatePath } = api;
+  const sq = parsePath('M0 0 L40 0 L40 40 L0 40 Z');
+  assert.ok(Math.abs(Math.abs(pathArea(bevelBand(sq, 5))) - 700) < 1e-6);
+
+  const got = embossPath(sq, {
+    width: 5, azimuth: 0, elevation: Math.PI / 6, bevelAngle: Math.PI / 4,
+    bands: 4, specularBands: 0,
+  });
+  assert.equal(got.regions.length, 4, 'one band per side');
+  const total = got.regions.reduce((s, r) => s + Math.abs(pathArea(r.path)), 0);
+  assert.ok(Math.abs(total - Math.abs(pathArea(got.band))) < 1e-4, 'the bands tile the ribbon');
+  for (const r of got.regions) assert.deepEqual(validatePath(r.path), []);
+  // Brightest faces the light (+x).
+  const brightest = got.regions[got.regions.length - 1];
+  assert.ok(api.containsPoint(brightest.path, api.vec2(38, 20)));
+});
+
 test('public API exposes the raster + winding surface (Phase 3)', () => {
   for (const name of [
     'rasterize',

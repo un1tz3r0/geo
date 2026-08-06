@@ -6,6 +6,40 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.15.0 — 2026-08-06
+
+### Added
+- **Phase 15 — F16 vector emboss & specular shading** (`src/shade/`), items O1–O4.
+  Quantized bevel shading as real Paths, not pixels.
+  - The identity it rests on: for a flat bevel of slope α the surface normal is
+    `N = (n·sin α, cos α)` with `n` the 2D outward normal, so **intensity depends on the
+    boundary only through the normal angle**. `N·D` collapses to a single cosine, so
+    `isoNormalAngles` solves the level sets in closed form — at most two per turn — and
+    the bands are *cut* rather than marched.
+  - `embossPath(path, opts) → {band, regions, model}`; `bevelBand`, `bevelBandsBySubpath`,
+    and the `Shade` namespace for the model itself. Regions carry typed attributes,
+    including a `length`-typed `bevelWidth` and a `direction`-typed `lightAzimuth`.
+  - The band is `P ∩ stroke(∂P, 2w)`, not the planned erode-and-subtract: an inward offset
+    is local by design, and simplifying it keeps spurious corner slivers rather than the
+    eroded core. Stroking sidesteps the medial axis entirely.
+  - The regions **partition** the band. Getting that right needed the corner **bisector**
+    for end rungs (a perpendicular rung hands the corner square to both neighbours) and
+    disjoint-in-order emission (on a star's points a sector reaches through to the far
+    side of the same boundary). `tilingError` is in the corpus because it is what caught
+    both.
+  - "Outward" is decided by probing the **fill**, not the winding: a hole's own enclosed
+    region is the empty part, so away-from-material is *into* the hole.
+  - Corpus `shade.json` (14 cases); demo `examples/emboss.html` with its shapes validated
+    by a test.
+  - 821 tests passing.
+
+### Fixed
+- A 200× performance bug in the shading scan, found while writing its tests: sizing the
+  sample count from `FLATNESS` (1e-3) asked for 40,000 samples of a square and spent them
+  all re-running arc-length quadrature, because `pointAtLength` re-measures the whole
+  subpath per call. Hoisting the measurement and sizing the scan by segment count took an
+  emboss from 4000 ms to 20 ms.
+
 ## 0.14.0 — 2026-08-06
 
 ### Added
