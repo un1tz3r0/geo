@@ -487,3 +487,89 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `parsePath(d) → Path` — full `d` grammar; arcs preserved.
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
+
+## SVG documents (F15) — `@geo/paths/svg`
+
+A **separate entry point**: `import { parseDocument } from '@geo/paths/svg'`. This is the
+one layer that needs a host DOM (jsdom under Node, native `DOMParser` in the browser), so
+importing `@geo/paths` never loads it. It is also the one layer that does not transpile to
+the C++/Rust targets.
+
+### Documents
+
+- `parseDocument(source, {width?, height?}) → {root, viewBox, width, height, instances,
+  rules}` — parse and resolve. Omitting `width`/`height` fits the root to the viewBox's own
+  extent, making the root transform the identity — "give me viewBox coordinates".
+- `documentPaths(doc, {transform?}) → [{key, element, tag, path, style, transform,
+  viewport}]` — every drawable as a Path in root viewBox coordinates, **one entry per
+  instance**. `transform: false` leaves paths in their own user units. Shapes the spec
+  disables (zero radius or extent, dangling `href`) contribute nothing. Fill rule comes
+  from the cascade.
+
+### The instance tree
+
+`<use>` and `<symbol>` make element→transform one-to-**many**, so `resolveTree` returns one
+node per *instance*, keyed by its reference chain (`use#u/rect#r`), not a map from elements
+to matrices.
+
+- `resolveTree(root, {width?, height?, rules?}) → {root, viewBox, width, height, instances}`.
+- `collectStylesheets(root) → rules[]` — every `<style>`, numbered in global document order.
+- `NON_RENDERED`, `SHAPES`, `CONTAINERS` — the element classification.
+- `<defs>`, `<symbol>`, `<marker>`, `<clipPath>`, gradients and metadata are skipped **with
+  their subtrees**. `<use>` adds an implicit `translate(x, y)`, and when it targets a
+  `<symbol>` or `<svg>` its `width`/`height` establish that instance's viewport. Nested
+  `<svg>` and instanced `<symbol>` each reset what a percentage resolves against.
+  A reference **cycle throws** `RangeError` naming the chain; a dangling reference draws
+  nothing.
+
+### Coordinate spaces
+
+- `toViewBox(instance)` / `fromViewBox(instance)` → affine.
+- `between(a, b)` → affine — instance `a`'s units into instance `b`'s, i.e.
+  `inverse(toViewBox(b)) ∘ toViewBox(a)`. The "different parents" case needs no new
+  machinery.
+- `pointToViewBox` / `pointFromViewBox` / `pointBetween`, and `pathToViewBox` /
+  `pathFromViewBox` / `pathBetween` (each taking the usual `{meta}` option). Typed length
+  attributes rescale under a similarity and are **dropped** under a non-uniform viewport
+  (`preserveAspectRatio="none"`), per F22.
+- `instanceSpace(instance)` → `classify` of its effective transform: is this instance
+  shape-preserving, mirrored, degenerate?
+
+### Shapes → paths
+
+- `shapeToPath(el, {viewport?}) → Path` — `path`, `rect` (with the `rx`/`ry`
+  auto-correction and half-side clamp), `circle`, `ellipse` (as **true arcs**, two of
+  them), `line`, `polyline`, `polygon` (closing side materialized per F21). An empty Path
+  for anything the spec disables.
+- `shapeToPathWithProvenance(el, {viewport?, style?, key?})` — the same, plus `invariant`
+  attributes on the **path** domain: `origin:'svg-shape'`, `element` (the source node),
+  `tag`, `style`, `instanceKey`. `invariant` is the honest class — a DOM node and a style
+  map do not scale or rotate.
+
+### The cascade (declared subset)
+
+- `parseStylesheet(css) → rules[]`, `parseSelector(sel)`, `specificity(parsed)`,
+  `matches(el, parsed, ancestors)`, `parseDeclarations(text)`.
+- `declaredStyle(el, ancestors, rules)` — the cascade before inheritance;
+  `computedStyle(el, ancestors, rules, inherited)` — after.
+- Order, lowest to highest: presentation attributes (specificity 0) → author rules (by
+  specificity, then document order) → inline `style` → `!important` (inverted).
+- `INHERITED` / `PRESENTATION_ATTRIBUTES` — the property classification. Geometry
+  attributes (`x`, `width`, `d`) never enter the cascade.
+- **Refused, not ignored:** `@media`, `@import`, `@supports`, pseudo-classes,
+  pseudo-elements, sibling combinators. A cascade that silently drops a rule it does not
+  understand produces geometry that is wrong in a way nobody can see.
+
+### Units, viewports, transforms
+
+- `parseLength(str)`, `resolveLength(len, ctx)`, `length(str, ctx)`, `parseNumberList(str)`.
+  Absolute units against **96 px/in**; percentages against the viewport, using the spec's
+  `√((w² + h²)/2)` for lengths that are neither horizontal nor vertical; `em`/`ex`/`ch`/
+  `rem` **throw** naming the metric they need rather than assuming a default.
+- `parseViewBox`, `parsePreserveAspectRatio`, `viewportTransform({viewBox,
+  preserveAspectRatio, x, y, width, height})` — all nine alignments × `meet`/`slice`.
+- `parseTransform(attr) → affine` — the transform list as one F14 affine; **degrees are
+  converted here and nowhere else**. Malformed lists throw.
+- `parseSVG(source) → Element`, plus `localName`, `attributes`, `childElements`,
+  `textContent`, `hrefOf` (with the `xlink` fallback), `resolveRef` (same-document only —
+  this library never fetches), `isSVGElement`.

@@ -18,7 +18,12 @@ import {
   hitTest,
 } from '../examples/common/geom.js';
 import { extractHandles, setHandle, coincident, segFields } from '../examples/common/handles.js';
-import { vec2, path, subpath, line, cubic, arc } from '../src/index.js';
+import { vec2, path, subpath, line, cubic, arc, validatePath } from '../src/index.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 test('scalar helpers: lerp / clamp / dist / fmt', () => {
   assert.equal(lerp(0, 10, 0.25), 2.5);
@@ -138,4 +143,34 @@ test('extractHandles: closed subpath folds coincident ends into one anchor', () 
   assert.equal(handles.length, 3);
   const start = handles.find((h) => coincident(h, { x: 0, y: 0 }));
   assert.equal(start.bindings.length, 2, 'start anchor drives both the first and last segment');
+});
+
+// --- the SVG document demo's samples --------------------------------------------------
+
+test('every sample in examples/svg-document.html parses and produces geometry', async () => {
+  // The demo's samples are the only place several F15 features are exercised together
+  // (symbol instancing, a `none` viewport, the full shape set). A broken sample would
+  // otherwise only surface by opening a browser.
+  const { parseDocument, documentPaths } = await import('../src/svg/document.js');
+  const html = readFileSync(join(here, '..', 'examples', 'svg-document.html'), 'utf8');
+  const samples = [...html.matchAll(/'([^']+)':\s*`(<svg[\s\S]*?<\/svg>)`/g)];
+  assert.ok(samples.length >= 4, `expected the demo's samples, found ${samples.length}`);
+
+  for (const [, name, source] of samples) {
+    const doc = parseDocument(source);
+    const items = documentPaths(doc);
+    assert.ok(items.length > 0, `${name}: produced no geometry`);
+    for (const it of items) {
+      assert.deepEqual(validatePath(it.path), [], `${name}: ${it.key} is ill-formed`);
+    }
+  }
+});
+
+test('the SVG document demo declares an import map for the browser host', () => {
+  // `#svg-host` is a package-imports specifier: Node and bundlers resolve it from
+  // package.json, but a raw browser does not read package.json, so the demo must map it
+  // itself or the module graph fails to load.
+  const html = readFileSync(join(here, '..', 'examples', 'svg-document.html'), 'utf8');
+  assert.match(html, /<script type="importmap">/);
+  assert.match(html, /"#svg-host":\s*"\.\.\/src\/svg\/host-browser\.js"/);
 });

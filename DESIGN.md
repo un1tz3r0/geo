@@ -790,36 +790,69 @@ The boolean engine strips **both** channels, as it always stripped `meta`: a rec
 piece may come from either operand or from a stretch they share, so it has no single
 origin. That is stronger than the `DROP` propagation rule, which governs only cutting.
 
-## SVG document model (Phase 14, F15) — planned
+## SVG document model (Phase 14, F15)
 
-New tree `src/svg/`, and the first deliberate breach of two founding constraints: it
-depends on jsdom (per user, 2026-08-05) and therefore does **not** port to the C++/Rust
-targets. It is quarantined accordingly — `src/svg/` may import `core/` and `io/`; nothing
-may import `src/svg/` except `index.js`; a layering test enforces both. The kernel remains
-what gets transpiled.
+New tree `src/svg/`, and a deliberate breach of two founding constraints: it depends on
+jsdom (per user, 2026-08-05) and therefore does **not** port to the C++/Rust targets.
 
-The host is reached only through `svg/dom.js`, which exposes a minimal read-only node view
-(`tagName`, `attributes`, `children`, `textContent`). jsdom in Node, native `DOMParser` in
-the browser, selected at bundle time, with jsdom behind a dynamic import so browser bundles
-do not pull it in.
+### The quarantine
 
-Three parts carry the real design weight:
+Reached only through the `@geo/paths/svg` **subpath export**, never from the package root.
+`import '@geo/paths'` therefore never loads jsdom, so a consumer who only wants path
+geometry pays nothing for a layer they are not using, and the dependency is opt-in at the
+import site rather than at install time. Two smoke tests enforce it: `src/svg/` may import
+only `core/`, `io/`, its own layer and the host; nothing outside `src/svg/` may import it —
+**including `src/index.js`**.
 
-- **Instancing is one-to-many.** `<use>` and `<symbol>` mean a single element can appear at
-  many places under different effective transforms, so the resolved output is a *flattened
-  instance tree* — one node per instance, keyed by its reference chain — not a map from
-  elements to matrices. Reference cycles are refused, not followed.
-- **The cascade is a declared subset.** Presentation attributes at specificity 0, `<style>`
-  rules with the common selector forms and correct specificity ordering, `!important`,
-  inline `style` above all rules, and per-property inheritance. No media queries, no
-  `@import`, no pseudo-classes. Stated as a subset so failures are legible rather than
-  mysterious.
-- **Units that need font metrics throw.** `em`/`ex`/`ch`/`rem` cannot be resolved without
-  a font; the library refuses them unless the caller supplies metrics, rather than
-  inventing a 16px default.
+The host is reached only through `svg/dom.js`, with `host-node.js` (jsdom) and
+`host-browser.js` (native `DOMParser`) selected by the `#svg-host` subpath import under
+the `browser`/`default` conditions. Parsing stays **synchronous**: a dynamic import would
+have made every caller async, which nothing else in the library is. jsdom nodes *are* DOM
+nodes, so the adapter is thin by design rather than a wrapper re-implementing the DOM;
+what actually differs between hosts is only how a document is obtained, and how a parse
+error surfaces (the browser reports `<parsererror>` instead of throwing, which
+`host-browser.js` normalizes).
 
-Coordinate mapping between two elements under different parents falls out of F14 for free:
-`compose(invert(toViewBox(B)), toViewBox(A))`.
+### Instancing is one-to-many
+
+The structural point of `svg/tree.js`. `<use>` and `<symbol>` mean one element can appear
+at many places under different effective transforms *and different computed styles*, so the
+resolved output is a **flattened instance tree** — one node per instance, keyed by its
+reference chain — not a map from elements to matrices, which could only ever record one of
+them. Reference cycles are refused with the chain that caused them; a dangling reference
+draws nothing, per spec.
+
+`<use>` contributes an implicit `translate(x, y)`, and when it targets a `<symbol>` or
+`<svg>` its `width`/`height` establish that instance's viewport. Nested `<svg>` and
+instanced `<symbol>` each reset what a percentage length resolves against.
+
+### The cascade is a declared subset
+
+Presentation attributes at specificity 0, author rules by specificity then document order,
+inline `style` above all rules, `!important` inverting the lot, and per-property
+inheritance. Media queries, `@import`, pseudo-classes, pseudo-elements and sibling
+combinators are **refused, not ignored** — a cascade that silently drops a rule it does not
+understand produces geometry that is wrong in a way nobody can see, which is the worst
+failure mode available to this layer.
+
+Units that need font metrics (`em`/`ex`/`ch`/`rem`) throw naming the metric they want,
+rather than inventing a 16px default and being wrong by an unknown factor.
+
+### Coordinate spaces fall out of F14
+
+Mapping between two elements under different parents needs no new machinery at all:
+`between(a, b) = inverse(toViewBox(b)) ∘ toViewBox(a)`. That is the payoff for having built
+real affines first. Typed length attributes ride the F22 covariance rules automatically, so
+a stroke width survives a uniform viewport and is dropped under
+`preserveAspectRatio="none"` — where no scalar is correct.
+
+### What the corpus covers
+
+The document layer does not port, but its **semantics** do: a C++ port would use a
+different XML parser and must still resolve the same cascade, the same viewports and the
+same paths. `tests/corpus/svgdoc.json` pins that down as SVG source in, serialized path
+data (or a computed property, or an instance count) out — parser-independent by
+construction.
 
 ## Vector emboss & specular shading (Phase 15, F16) — planned
 

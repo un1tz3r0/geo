@@ -1,0 +1,172 @@
+[
+  {
+    "id": "svgdoc-rect-to-path",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='1' y='2' width='10' height='4'/></svg>",
+    "expected": ["M 1 2 L 11 2 L 11 6 L 1 6 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-circle-is-two-true-arcs",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='5' cy='5' r='3'/></svg>",
+    "expected": ["M 8 5 A 3 3 0 0 1 2 5 A 3 3 0 0 1 8 5 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-polygon-materializes-its-closing-side",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='0,0 10,0 10,10'/></svg>",
+    "expected": ["M 0 0 L 10 0 L 10 10 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-polyline-stays-open",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polyline points='0,0 10,0 10,10'/></svg>",
+    "expected": ["M 0 0 L 10 0 L 10 10"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-line-element",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><line x1='0' y1='0' x2='3' y2='4'/></svg>",
+    "expected": ["M 0 0 L 3 4"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-nested-group-transforms-compose",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='translate(10 0)'><g transform='scale(2)'><rect width='5' height='5'/></g></g></svg>",
+    "expected": ["M 10 0 L 20 0 L 20 10 L 10 10 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-use-instances-are-independent",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><rect id='r' width='4' height='4'/></defs><use href='#r' x='0' y='0'/><use href='#r' x='20' y='30'/></svg>",
+    "expected": ["M 0 0 L 4 0 L 4 4 L 0 4 Z", "M 20 30 L 24 30 L 24 34 L 20 34 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-defs-are-not-drawn-in-place",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><rect id='r' width='4' height='4'/></defs><rect width='2' height='2'/></svg>",
+    "expected": ["M 0 0 L 2 0 L 2 2 L 0 2 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-symbol-viewbox-fits-the-use-box",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><symbol id='s' viewBox='0 0 10 10'><path d='M0 0 L10 10'/></symbol><use href='#s' x='5' y='5' width='20' height='20'/></svg>",
+    "expected": ["M 5 5 L 25 25"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-nested-svg-viewport",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><svg x='10' y='20' width='50' height='50' viewBox='0 0 10 10'><path d='M0 0 L10 10'/></svg></svg>",
+    "expected": ["M 10 20 L 60 70"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-root-viewbox-scales-into-the-viewport",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/></svg>",
+    "args": { "width": 100, "height": 100 },
+    "expected": ["M 0 0 L 100 0 L 100 100 L 0 100 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-preserve-aspect-ratio-meet-centers",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/></svg>",
+    "args": { "width": 200, "height": 100 },
+    "expected": ["M 50 0 L 150 0 L 150 100 L 50 100 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-display-none-removes-a-subtree",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g style='display:none'><rect width='4' height='4'/></g><rect width='2' height='2'/></svg>",
+    "expected": ["M 0 0 L 2 0 L 2 2 L 0 2 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-zero-radius-renders-nothing",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle r='0'/><rect width='0' height='5'/></svg>",
+    "expected": [],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-absolute-units-at-96-per-inch",
+    "op": "svgdoc.paths",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><rect width='1in' height='0.5in'/></svg>",
+    "expected": ["M 0 0 L 96 0 L 96 48 L 0 48 Z"],
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-style-rule-beats-presentation-attribute",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><style>rect { fill: red }</style><rect id='r' fill='green'/></svg>",
+    "args": { "id": "r", "prop": "fill" },
+    "expected": "red",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-inline-style-beats-a-rule",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><style>#r { fill: red }</style><rect id='r' style='fill: blue'/></svg>",
+    "args": { "id": "r", "prop": "fill" },
+    "expected": "blue",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-important-beats-inline-style",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><style>rect { fill: red !important }</style><rect id='r' style='fill: blue'/></svg>",
+    "args": { "id": "r", "prop": "fill" },
+    "expected": "red",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-id-beats-class-regardless-of-order",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><style>#r { fill: green } .a { fill: blue }</style><rect id='r' class='a'/></svg>",
+    "args": { "id": "r", "prop": "fill" },
+    "expected": "green",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-descendant-selector-inside-a-group",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><style>.dark .frame { stroke: #eee }</style><g class='dark'><rect id='r' class='frame' stroke='#333'/></g></svg>",
+    "args": { "id": "r", "prop": "stroke" },
+    "expected": "#eee",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-fill-inherits-through-a-group",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><g fill='red'><rect id='r'/></g></svg>",
+    "args": { "id": "r", "prop": "fill" },
+    "expected": "red",
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-opacity-does-not-inherit",
+    "op": "svgdoc.style",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg'><g opacity='0.5'><rect id='r'/></g></svg>",
+    "args": { "id": "r", "prop": "opacity" },
+    "expected": null,
+    "tol": 0
+  },
+  {
+    "id": "svgdoc-instance-count-one-element-used-twice",
+    "op": "svgdoc.instanceCount",
+    "input": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><rect id='r' width='1' height='1'/></defs><use href='#r'/><use href='#r' x='5'/></svg>",
+    "expected": 2,
+    "tol": 0
+  }
+]

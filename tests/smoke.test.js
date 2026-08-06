@@ -361,9 +361,10 @@ test('svg (src/svg) imports only core/, io/, its own layer, and the host', () =>
   }
 });
 
-test('nothing outside src/svg imports it except the index (the port quarantine)', () => {
+test('nothing outside src/svg imports it — including the package root (the port quarantine)', () => {
   // src/svg is the one layer that depends on a host DOM and does not transpile to the
-  // C++/Rust targets. Keeping every other layer free of it is what keeps them portable.
+  // C++/Rust targets. It is reached only through the `@geo/paths/svg` subpath export, so
+  // `import '@geo/paths'` never loads jsdom and every other layer stays portable.
   const srcDir = join(here, '..', 'src');
   const offenders = [];
   const walk = (dir, rel) => {
@@ -374,7 +375,7 @@ test('nothing outside src/svg imports it except the index (the port quarantine)'
         continue;
       }
       if (!entry.endsWith('.js')) continue;
-      if (rel === 'svg/' || `${rel}${entry}` === 'index.js') continue;
+      if (rel === 'svg/') continue;
       const src = readFileSync(full, 'utf8');
       if (/from\s+['"][^'"]*\/svg\//.test(src) || /from\s+['"]#svg-host['"]/.test(src)) {
         offenders.push(`${rel}${entry}`);
@@ -382,7 +383,15 @@ test('nothing outside src/svg imports it except the index (the port quarantine)'
     }
   };
   walk(srcDir, '');
-  assert.deepEqual(offenders, [], 'only src/index.js may import src/svg/');
+  assert.deepEqual(offenders, [], 'src/svg/ is reachable only via the @geo/paths/svg entry');
+});
+
+test('the package root loads without the SVG document layer', () => {
+  // The practical consequence of the quarantine: the kernel surface is complete on its
+  // own, so a consumer who never touches SVG documents never pays for jsdom.
+  assert.equal('parseDocument' in api, false);
+  assert.equal('documentPaths' in api, false);
+  assert.ok('parsePath' in api, 'path-data I/O is kernel-side and stays available');
 });
 
 test('every operation emits structurally well-formed paths (F21)', () => {

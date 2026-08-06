@@ -1,0 +1,286 @@
+<title>SVG documents — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<!--
+  The SVG document layer reaches its host through the `#svg-host` subpath import, which
+  Node and bundlers resolve from package.json. A raw browser does not read package.json,
+  so the import map below points it at the browser host — which is also the only place
+  `host-browser.js` (native DOMParser, no jsdom) gets exercised.
+-->
+<script type="importmap">
+  { "imports": { "#svg-host": "../src/svg/host-browser.js" } }
+</script>
+
+<header class="demo-header">
+  <h1>SVG documents</h1>
+  <span class="sub">cascade, viewports and <code>&lt;use&gt;</code> instancing → paths in viewBox coordinates</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+    <div class="dfield" id="srcfield">
+      <label>
+        <span>SVG source — edit and blur to re-parse</span>
+        <span class="status" id="srcstatus">parsed</span>
+      </label>
+      <textarea id="src" spellcheck="false" rows="12"></textarea>
+    </div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import { pathBoundingBox, applyPoint, classify, vec2 } from '../src/index.js';
+  import { parseDocument, documentPaths, pointBetween } from '../src/svg/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawText } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { makePanel } from './common/ui.js';
+
+  // Each sample exercises a different part of the layer.
+  const SAMPLES = {
+    'Instancing (use + symbol)': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+  <style>
+    .frame { fill: none; stroke: #3b6ef5; stroke-width: 2 }
+    g.warn .frame { stroke: #e2574c }
+  </style>
+  <symbol id="tick" viewBox="0 0 10 10">
+    <path d="M1 5 L4 8 L9 1"/>
+  </symbol>
+
+  <g transform="translate(10 10)">
+    <rect class="frame" width="40" height="40"/>
+    <use href="#tick" width="40" height="40"/>
+  </g>
+  <g class="warn" transform="translate(70 10)">
+    <rect class="frame" width="40" height="40"/>
+    <use href="#tick" width="40" height="40"/>
+  </g>
+  <g transform="translate(130 10) rotate(15)">
+    <rect class="frame" width="40" height="40"/>
+    <use href="#tick" width="40" height="40"/>
+  </g>
+
+  <!-- one symbol, four instances, four different transforms -->
+  <use href="#tick" x="10" y="70" width="30" height="30"/>
+</svg>`,
+
+    'Cascade (specificity + inheritance)': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+  <style>
+    rect      { fill: #cfe0ff }              /* type: specificity 0,0,1 */
+    .hi       { fill: #3b6ef5 }              /* class beats type       */
+    #pick     { fill: #22a06b }              /* id beats class         */
+    g rect.hi { fill: #b07de0 }              /* 0,1,2 beats 0,1,0      */
+  </style>
+  <rect x="10" y="10" width="40" height="40"/>
+  <rect x="60" y="10" width="40" height="40" class="hi"/>
+  <rect x="110" y="10" width="40" height="40" class="hi" id="pick"/>
+  <g><rect x="10" y="60" width="40" height="40" class="hi"/></g>
+
+  <!-- fill inherits; opacity does not -->
+  <g fill="#e2574c" opacity="0.4" transform="translate(60 60)">
+    <circle cx="20" cy="20" r="20"/>
+  </g>
+</svg>`,
+
+    'Viewports (nested svg, meet/slice)': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+  <!-- the inner viewBox is square; each viewport fits it differently -->
+  <svg x="10" y="10" width="80" height="40" viewBox="0 0 10 10">
+    <rect width="10" height="10" fill="#cfe0ff" stroke="#3b6ef5" stroke-width="0.5"/>
+    <path d="M0 0 L10 10 M10 0 L0 10" stroke="#3b6ef5" stroke-width="0.5" fill="none"/>
+  </svg>
+  <svg x="110" y="10" width="80" height="40" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <rect width="10" height="10" fill="#ffd9d6" stroke="#e2574c" stroke-width="0.5"/>
+    <path d="M0 0 L10 10 M10 0 L0 10" stroke="#e2574c" stroke-width="0.5" fill="none"/>
+  </svg>
+  <rect x="10" y="70" width="40" height="40" rx="8" fill="none" stroke="#22a06b" stroke-width="2"/>
+  <ellipse cx="120" cy="90" rx="30" ry="18" fill="none" stroke="#22a06b" stroke-width="2"/>
+</svg>`,
+
+    'Shapes → paths': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120">
+  <g fill="none" stroke="#3b6ef5" stroke-width="2">
+    <rect x="10" y="10" width="40" height="30"/>
+    <rect x="60" y="10" width="40" height="30" rx="10"/>
+    <circle cx="130" cy="25" r="15"/>
+    <ellipse cx="175" cy="25" rx="18" ry="12"/>
+    <line x1="10" y1="60" x2="50" y2="100"/>
+    <polyline points="60,100 75,60 90,100 105,60"/>
+    <polygon points="130,60 150,100 110,100"/>
+    <path d="M160 100 Q175 55 190 100"/>
+  </g>
+</svg>`,
+  };
+
+  const canvas = document.getElementById('c');
+  const state = { sample: Object.keys(SAMPLES)[0], source: '', items: [], doc: null, error: null, hover: -1 };
+
+  function reparse() {
+    state.error = null;
+    try {
+      state.doc = parseDocument(state.source);
+      state.items = documentPaths(state.doc);
+    } catch (err) {
+      state.doc = null;
+      state.items = [];
+      state.error = String(err.message || err);
+    }
+    fit();
+    stage.render();
+    refreshReadout();
+  }
+
+  function fit() {
+    if (!state.items.length) return;
+    let box = null;
+    for (const it of state.items) {
+      const b = pathBoundingBox(it.path);
+      if (!b) continue;
+      box = box === null ? { ...b } : {
+        minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY),
+        maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY),
+      };
+    }
+    if (box) stage.fitTo(box, 40);
+  }
+
+  // A style value the canvas can use, with the SVG defaults filled in.
+  const paintOf = (style) => ({
+    fill: !style.fill || style.fill === 'none' ? null : style.fill,
+    stroke: style.stroke && style.stroke !== 'none' ? style.stroke : null,
+    width: Number(style['stroke-width'] ?? 1) || 1,
+  });
+
+  const stage = makeStage(canvas, (ctx, view, dims) => {
+    clear(ctx, dims);
+    drawGrid(ctx, view, dims, 20);
+
+    state.items.forEach((it, i) => {
+      const paint = paintOf(it.style);
+      const active = i === state.hover;
+      drawPath(ctx, view, it.path, {
+        fill: paint.fill ?? undefined,
+        stroke: active ? palette.primary : paint.stroke ?? undefined,
+        width: active ? paint.width + 2 : paint.width,
+        fillRule: it.path.fillRule,
+      });
+      if (paint.fill === null && paint.stroke === null) {
+        // Nothing painted by the document itself — outline it so it is still visible.
+        drawPath(ctx, view, it.path, { stroke: palette.muted, width: 1, dash: [4, 3] });
+      }
+    });
+
+    // Mark the origin of the hovered instance's own coordinate system.
+    const hit = state.items[state.hover];
+    if (hit) {
+      const sp = view.toScreen(applyPoint(hit.transform, vec2(0, 0)));
+      drawDot(ctx, sp, { r: 4, fill: palette.primary });
+      drawText(ctx, 'instance origin', { x: sp.x + 8, y: sp.y - 6 }, { fill: palette.primary });
+    }
+  });
+
+  // --- readout --------------------------------------------------------------------------
+
+  function describe() {
+    if (state.error) return `⚠ ${state.error}`;
+    const d = state.doc;
+    if (!d) return '';
+    const lines = [
+      `viewBox: ${d.viewBox ? `${d.viewBox.minX} ${d.viewBox.minY} ${d.viewBox.width} ${d.viewBox.height}` : '(none)'}`,
+      `instances: ${d.instances.length}   drawable paths: ${state.items.length}`,
+      `stylesheet rules: ${d.rules.length}`,
+      '',
+    ];
+    const hit = state.items[state.hover];
+    if (hit) {
+      const cls = classify(hit.transform);
+      lines.push(
+        `— hovered —`,
+        `key:   ${hit.key}`,
+        `tag:   <${hit.tag}>`,
+        `space: ${cls.kind}${cls.mirror ? ' (mirrored)' : ''}`,
+        `scale: ${cls.scale === null ? `anisotropic ×${cls.anisotropy.toFixed(2)}` : cls.scale.toFixed(3)}`,
+        `style: ${Object.entries(hit.style).map(([k, v]) => `${k}:${v}`).join('  ') || '(none)'}`,
+        `segments: ${hit.path.subpaths.reduce((n, sp) => n + sp.segments.length, 0)}`,
+      );
+      // The bonus case: this instance's units expressed in the *first* instance's units.
+      const ref = state.items[0];
+      if (ref && ref !== hit) {
+        const p = pointBetween(hit, ref, vec2(0, 0));
+        lines.push(`origin in "${ref.key}" units: (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+      }
+    } else {
+      lines.push('(hover a shape for its instance key, coordinate space and computed style)');
+    }
+    return lines.join('\n');
+  }
+
+  // Assigned once the panel exists; `reparse` may run before then.
+  let refreshReadout = () => {};
+
+  // Nearest instance to the cursor, by bounding box — enough for a hover readout.
+  canvas.addEventListener('pointermove', (ev) => {
+    const v = stage.view;
+    const q = v.toWorld(stage.localPoint(ev));
+    let best = -1;
+    let bestArea = Infinity;
+    state.items.forEach((it, i) => {
+      const b = pathBoundingBox(it.path);
+      if (!b) return;
+      const pad = 4 / v.scale;
+      if (q.x < b.minX - pad || q.x > b.maxX + pad || q.y < b.minY - pad || q.y > b.maxY + pad) return;
+      const a = (b.maxX - b.minX) * (b.maxY - b.minY);
+      if (a < bestArea) { bestArea = a; best = i; }
+    });
+    if (best !== state.hover) {
+      state.hover = best;
+      stage.render();
+      refreshReadout();
+    }
+  });
+  canvas.addEventListener('pointerleave', () => {
+    state.hover = -1;
+    stage.render();
+    refreshReadout();
+  });
+
+  // --- panel ----------------------------------------------------------------------------
+
+  const srcField = document.getElementById('srcfield');
+  const srcInput = document.getElementById('src');
+  const srcStatus = document.getElementById('srcstatus');
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'select', id: 'sample', label: 'Sample', options: Object.keys(SAMPLES), value: state.sample },
+      { type: 'group', label: 'Document' },
+      { type: 'readout', id: 'info', label: '' },
+    ],
+    (id, value) => {
+      if (id !== 'sample') return;
+      state.sample = value;
+      state.source = SAMPLES[value];
+      srcInput.value = state.source;
+      reparse();
+    },
+  );
+
+  refreshReadout = () => {
+    panel.setReadout('info', describe());
+    srcField.classList.toggle('invalid', state.error !== null);
+    srcStatus.textContent = state.error
+      ? 'parse error'
+      : `${state.items.length} path${state.items.length === 1 ? '' : 's'} from ${state.doc ? state.doc.instances.length : 0} instance${state.doc && state.doc.instances.length === 1 ? '' : 's'}`;
+  };
+
+  srcInput.addEventListener('change', () => {
+    state.source = srcInput.value;
+    reparse();
+  });
+
+  state.source = SAMPLES[state.sample];
+  srcInput.value = state.source;
+  reparse();
+</script>

@@ -6,7 +6,7 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
-## Unreleased
+## 0.14.0 — 2026-08-06
 
 ### Added
 - **F22 — typed geometry attributes** (`src/core/attributes.js`), items U1–U3. Named,
@@ -87,7 +87,40 @@ are not retro-labelled, because those releases never happened.
   - 629 tests passing.
 
 ### Added
-- **Phase 14 (F15) started** — the SVG document model, items N1–N3:
+- **Phase 14 — F15 SVG document model** (`src/svg/`), items N1–N9. Exposed as the
+  **`@geo/paths/svg` subpath export**, not from the package root, so `import '@geo/paths'`
+  never loads jsdom and the dependency is opt-in at the import site.
+  - `svg/css.js` — the declared cascade subset: `<style>` rules with type/class/id/
+    universal/descendant/child/grouping/attribute selectors, real specificity ordering,
+    `!important`, presentation attributes at specificity 0, inline `style` above all
+    rules, and per-property inheritance. `@media`, `@import`, pseudo-classes,
+    pseudo-elements and sibling combinators are **refused, not ignored** — a cascade that
+    silently drops a rule it does not understand produces geometry that is wrong in a way
+    nobody can see.
+  - `svg/tree.js` — the **flattened instance tree**. `<use>`/`<symbol>` make
+    element→transform one-to-*many*, so the output is one node per instance keyed by its
+    reference chain, each with its own effective transform *and* computed style. Handles
+    `<defs>` and friends (skipped with their subtrees), `<use>`'s implicit
+    `translate(x, y)` and its `width`/`height` viewport when targeting a `symbol`/`svg`,
+    and nested viewports. Reference cycles throw with the chain that caused them; a
+    dangling reference draws nothing.
+  - `svg/shapes.js` — `path`, `rect` (with the `rx`/`ry` auto-correction and half-side
+    clamp), `circle`/`ellipse` as **true arcs**, `line`, `polyline`, `polygon` (closing
+    side materialized per F21). Provenance rides along as `invariant` attributes on the
+    path domain: source element, tag, computed style, instance key.
+  - `svg/document.js` — `parseDocument`, `documentPaths`, and the coordinate-space API.
+    Mapping between two elements under different parents needs no new machinery:
+    `between(a, b) = inverse(toViewBox(b)) ∘ toViewBox(a)`. Typed length attributes ride
+    the F22 rules, so a stroke width survives a uniform viewport and is dropped under
+    `preserveAspectRatio="none"`.
+  - Corpus `svgdoc.json` (23 cases). The layer does not port, but its semantics do — a
+    C++ port would use a different XML parser and must still resolve the same cascade,
+    viewports and paths — so the cases are SVG source in, path data out.
+  - Demo `examples/svg-document.html`, with an import map for `#svg-host` (a raw browser
+    does not read `package.json`), which is also the only place the browser `DOMParser`
+    host is exercised. Its samples are validated by a test.
+  - 780 tests passing.
+- **Phase 14 N1–N3** — the host layer:
   - `src/svg/dom.js` with `host-node.js` (jsdom) and `host-browser.js` (native
     `DOMParser`), selected by the `#svg-host` subpath import in `package.json` under the
     `browser`/`default` conditions. Parsing stays **synchronous**; both hosts raise

@@ -523,7 +523,7 @@ how much vertex-domain data real operations need. Items **U1–U6**.
       REFERENCE / DESIGN / CHANGELOG.
       Phase 18's P1–P4 collapse into this phase where they overlap; re-scope what remains
 
-## Phase 14 — F15 SVG document model (planned 2026-08-05)
+## Phase 14 — F15 SVG document model ✅
 New tree `src/svg/`. The first part of the library that is **not** portable to the C++/
 Rust targets and not zero-dependency (jsdom, per user 2026-08-05) — so it is quarantined
 behind its own directory and its own layering test: `src/svg/` may import `core/` and
@@ -551,33 +551,42 @@ behind its own directory and its own layering test: `src/svg/` may import `core/
       converted here and nowhere else, malformed lists refused rather than ignored.
       Layering tests added with the module: `src/svg/` may import only `core/`, `io/`, its
       own layer and the host; nothing outside may import `src/svg/` except `index.js`
-- [ ] N4: `svg/css.js` — the practical cascade subset (per user 2026-08-05): `<style>`
+- [x] N4: `svg/css.js` — the practical cascade subset (per user 2026-08-05): `<style>`
       rules with type/class/id/universal/descendant/child/grouping/attribute selectors,
       correct specificity ordering, `!important`, presentation attributes at specificity
       0, inline `style` above all rules, and property inheritance (`fill`, `stroke`,
       `stroke-width`, … inherit; `opacity`, `transform`, `filter`, `clip-path` do not).
       No media queries, no `@import`, no pseudo-classes + tests
-- [ ] N5: `svg/tree.js` — resolve the document into a **flattened instance tree**. `<use>`
+- [x] N5: `svg/tree.js` — resolves the document into a **flattened instance tree**. `<use>`
       and `<symbol>` make element→transform one-to-*many*, so the output is one node per
       *instance* keyed by its reference chain, not a map from elements to matrices.
       Handles `<defs>` (not rendered, only referenced), `<use>`'s implicit
       `translate(x, y)`, and its `width`/`height` override when the target is `symbol` or
       `svg`. Reference cycles are detected and refused + tests
-- [ ] N6: `svg/shapes.js` — `rect` (incl. the `rx`/`ry` auto-correction and "one
+- [x] N6: `svg/shapes.js` — `rect` (incl. the `rx`/`ry` auto-correction and "one
       specified implies both" rule), `circle`, `ellipse` (as true arcs, not cubics),
       `line`, `polyline`, `polygon` → Paths, carrying the source element reference and
       its computed style in `meta` + tests (area/containment observables)
-- [ ] N7: the coordinate-space API — `toViewBox(node)` / `fromViewBox(node)` for points
+- [x] N7: the coordinate-space API — `toViewBox` / `fromViewBox` for points
       and paths, and `between(nodeA, nodeB)` = `compose(invert(toViewBox(B)),
       toViewBox(A))` for mapping across two different parents' local systems. Length
       metadata rides the F14 meta policy automatically + tests
-- [ ] N8: `parseDocument(source, opts)` → `{root, instances, viewBox, width, height}`
+- [x] N8: `parseDocument(source, opts)` → `{root, instances, viewBox, width, height, rules}`
       and `documentPaths(doc)` → every drawable as a Path in viewBox coordinates
       + tests on real-world SVG (design-tool export with class-based styling, nested
       `g` transforms, a `use`d `symbol`)
-- [ ] N9: index exports + layering test; corpus `svgdoc.json`; demo
-      `examples/svg-document.html`; README / REFERENCE / DESIGN / CHANGELOG, including
-      the `package.json` "zero-dependency" claim, which this phase ends
+- [x] N9: exposed as the **`@geo/paths/svg` subpath export** rather than from the package
+      root — better than planned: `import '@geo/paths'` never loads jsdom, so a consumer
+      who only wants path geometry pays nothing for a layer they are not using, and the
+      dependency is opt-in at the import site. Two layering tests enforce the quarantine
+      (nothing outside `src/svg/` imports it, *including* `src/index.js`). Corpus
+      `svgdoc.json` (23 cases — the document layer does not port, but its semantics do, so
+      the cases are SVG source in / path data out, parser-independent). Demo
+      `examples/svg-document.html`, with an import map for `#svg-host` (a raw browser does
+      not read package.json) — which is also the only place the browser `DOMParser` host
+      gets exercised; its samples are validated by a test so a broken one cannot hide
+      until someone opens a browser. REFERENCE / DESIGN / CHANGELOG updated, and the
+      "zero-dependency" claim narrowed to "the kernel is dependency-free"
 
 ## Phase 15 — F16 vector emboss & specular shading (planned 2026-08-05)
 New module `src/shade/`. Items **O1–O4**.
@@ -844,7 +853,15 @@ Phase 12 (F11 centerline recovery) complete incl. the demo — 551 tests passing
 (variable-width recovery) was removed from planning rather than deferred; see above.
 Phase 13 (F14 affine transforms + path-global parameterization) complete — 585 tests
 passing.
-Next: F15 SVG document model (Phase 14) → F16 emboss/shading (Phase 15) → F12
+Phase 13.6 (F22 typed geometry attributes) complete — 687 tests passing.
+Phase 14 (F15 SVG document model) complete incl. the demo — 780 tests passing.
+Change **B** (the explicit-vertex model) was spiked on branch `spike/vertex-model` and
+**deferred** — see `docs/spike-vertex-model.md`. Two of its three motivations were already
+delivered (the closing chord by F21, discontinuity detection by `validatePath`), and 22
+files walk `sp.segments`, so it is a storage/editing model rather than an algorithmic one.
+Revisit when vertex-domain attributes or per-junction continuity constraints become
+load-bearing; deferring is cheap because the corpus is model-independent.
+Next: F16 emboss/shading (Phase 15) → F12
 shape/glyph generators (Phase 16) → F13 bounding volumes & shape search (Phase 17) →
 F17 metadata/orientation sweep (Phase 18) → F18 vertex insertion & crop (Phase 19) →
 F19 path-along-path & markers (Phase 20) → F20 path cleanup (Phase 21).

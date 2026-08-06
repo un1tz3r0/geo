@@ -35,6 +35,7 @@ import { rasterize } from '../src/raster/rasterize.js';
 import { attr, reverseAttributes } from '../src/core/attributes.js';
 import { transformAttribute } from '../src/core/affine.js';
 import { interiorSideOf } from '../src/core/area.js';
+import { parseDocument, documentPaths } from '../src/svg/document.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -64,6 +65,17 @@ const OPS = {
   'attributes.reverse': (input, args) =>
     reverseAttributes({ a: attr(input, args.value) }).a.value,
   'path.interiorSide': (input) => interiorSideOf(parsePath(input).subpaths[0]),
+  // F15. The document layer needs a host DOM and does not itself port, but its
+  // *semantics* do: a C++ port would use a different XML parser and must still resolve
+  // the same cascade, the same viewports and the same paths. These cases pin that down.
+  'svgdoc.paths': (input, args) =>
+    documentPaths(parseDocument(input, args ?? {})).map((it) => serializePath(it.path)),
+  'svgdoc.style': (input, args) => {
+    const doc = parseDocument(input, {});
+    const inst = doc.instances.find((i) => i.element.getAttribute('id') === args.id);
+    return inst === undefined ? null : inst.style[args.prop] ?? null;
+  },
+  'svgdoc.instanceCount': (input) => parseDocument(input, {}).instances.length,
   'kernel.arcLength': (input) => arcLength(firstSeg(input)),
   'kernel.boundingBox': (input) => boundingBox(firstSeg(input)),
   'path.windingAt': (input, args) => windingAt(parsePath(input), args.q),

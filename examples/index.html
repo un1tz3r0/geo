@@ -123,6 +123,11 @@
       thumb: unstrokeOutline && unstrokeCenter ? thumbPair(unstrokeOutline, unstrokeCenter) : '',
     },
     {
+      href: 'svg-document.html', title: 'SVG documents', live: true,
+      desc: 'A whole SVG document resolved to paths in viewBox coordinates: the CSS cascade with real specificity, nested viewports (including preserveAspectRatio="none"), and <use>/<symbol> instancing — where one element becomes many instances with different transforms and different computed styles. Hover any shape for its instance key, coordinate space and style.',
+      thumb: '',
+    },
+    {
       href: 'raster.html', title: 'Rasterizer', live: true,
       desc: 'Magnified coverage grid over an editable pentagram, analytic / supersample / hybrid modes, nonzero vs even-odd fill rules.',
       thumb: thumbSvg(star, { fill: 'rgba(59,110,245,0.14)', rule: 'evenodd', width: 2 }),
