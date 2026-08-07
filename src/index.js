@@ -242,3 +242,8 @@ export { coverageToAscii, coverageToPgm } from './raster/debug.js';
 // `svg` namespace (svg.parsePath, svg.serializePath) plus top-level convenience.
 export * as svg from './io/svg.js';
 export { parsePath, serializePath } from './io/svg.js';
+
+// ── F19 — path along a path, and markers (Phase 20) ──────────────────────────
+export { strokeSpace, fromPlane, cornerFan, SMOOTH_TURN } from './warp/strokespace.js';
+export { pathAlongPath, planCopies, clipToSpine, weldCopies } from './warp/along.js';
+export { applyMarkers, markerSites, nodeAngle } from './warp/markers.js';

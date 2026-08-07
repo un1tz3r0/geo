@@ -246,3 +246,76 @@ test("the fit demo's search scene hides exactly the placements it claims", async
   assert.equal(G.searchShape(near, tpl, { scaleRange: [0.5, 2], maxDeviation: 0.2 }).matches.length, 0);
   assert.ok(G.searchShape(near, tpl, { scaleRange: [0.5, 2], maxDeviation: 0.3 }).matches.length > 0);
 });
+
+test('every spine × pattern the path-along-path demo offers produces valid geometry', async () => {
+  // The demo's whole point is the corner cases, so the combinations it offers are exactly
+  // the ones most likely to break. Running all of them headlessly means a regression shows
+  // up here rather than as a blank canvas someone has to open a browser to notice.
+  const G = await import('../src/index.js');
+  const html = readFileSync(new URL('../examples/path-along-path.html', import.meta.url), 'utf8');
+  const grab = (start, end) => {
+    const block = html.slice(html.indexOf(start), html.indexOf(end));
+    return [...block.matchAll(/^ {4}'?([\w -]+)'?: '(M[^']+)',$/gm)].map((m) => [m[1], m[2]]);
+  };
+  const spines = grab('const SPINES', 'const PATTERNS');
+  const patterns = grab('const PATTERNS', 'const MARKERS');
+  const markers = grab('const MARKERS', 'const canvas');
+  assert.ok(spines.length >= 6 && patterns.length >= 5 && markers.length >= 3, 'demo lists parsed');
+
+  for (const [spineName, spineD] of spines) {
+    const spine = G.parsePath(spineD);
+    for (const [patName, patD] of patterns) {
+      const pattern = G.parsePath(patD);
+      for (const fit of ['repeat', 'repeat-fit', 'stretch', 'single']) {
+        for (const endpoints of ['shrink-to-fit', 'clip', 'overhang', 'extend']) {
+          const where = `${spineName} / ${patName} / ${fit} / ${endpoints}`;
+          const out = G.pathAlongPath(pattern, spine, { fit, endpoints, tolerance: 0.05 });
+          assert.deepEqual(G.validatePath(out), [], `${where}: ill-formed`);
+          assert.ok(out.subpaths.length > 0, `${where}: produced nothing`);
+        }
+      }
+      // Welding only claims to merge closed patterns; an open one must survive untouched.
+      const welded = G.pathAlongPath(pattern, spine, { fit: 'repeat', weld: true, tolerance: 0.05 });
+      assert.deepEqual(G.validatePath(welded), [], `${spineName} / ${patName}: weld ill-formed`);
+    }
+    for (const [, markerD] of markers) {
+      const m = G.parsePath(markerD);
+      for (const orient of ['auto', 'auto-start-reverse']) {
+        const placed = G.applyMarkers(spine, { start: m, mid: m, end: m }, { orient });
+        assert.deepEqual(G.validatePath(placed), [], `${spineName}: markers ill-formed`);
+        assert.equal(placed.subpaths.length, G.markerSites(spine).length, `${spineName}: one per site`);
+      }
+    }
+  }
+});
+
+test("the path-along-path demo's join and corner claims hold", async () => {
+  // The demo labels which side of each corner fans, and offers three joins. If the
+  // ordering of their reach ever inverted, the labels would be wrong and nothing else
+  // would notice.
+  const G = await import('../src/index.js');
+  const spine = G.parsePath('M20 40 L160 40 L160 180');
+  const tooth = G.parsePath('M0 0 L14 0 L14 -14 L0 -14 Z');
+  const space = G.strokeSpace(spine);
+  assert.equal(space.corners.length, 1, 'the right-angle spine has one corner');
+
+  const len = (join) =>
+    G.pathLength(G.pathAlongPath(tooth, spine, { fit: 'single', align: 'center', join, tolerance: 0.002 }));
+  assert.ok(len('bevel') < len('round'), 'bevel is the shortest reach');
+  assert.ok(len('round') < len('miter'), 'miter reaches furthest');
+
+  // And the side the demo marks as fanning is the side that actually gains length.
+  const turn = space.corners[0].turn;
+  const outerY = turn > 0 ? -1 : 1;
+  const outer = G.pathLength(
+    G.pathAlongPath(G.parsePath(`M0 0 L14 0 L14 ${14 * outerY} L0 ${14 * outerY} Z`), spine, {
+      fit: 'single', align: 'center', tolerance: 0.002,
+    }),
+  );
+  const inner = G.pathLength(
+    G.pathAlongPath(G.parsePath(`M0 0 L14 0 L14 ${-14 * outerY} L0 ${-14 * outerY} Z`), spine, {
+      fit: 'single', align: 'center', tolerance: 0.002,
+    }),
+  );
+  assert.ok(outer > inner, `the fanning side is longer: ${outer.toFixed(2)} > ${inner.toFixed(2)}`);
+});

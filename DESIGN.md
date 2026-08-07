@@ -1110,6 +1110,70 @@ self-touching subpath whose interior is ambiguous, and the operation that resolv
 contact correctly is F6's `simplify`. Producing it silently here would hand the caller
 geometry that later operations disagree about.
 
+## Path along a path (Phase 20, F19)
+
+`src/warp/`.
+
+### The pipeline is made of parts that already existed
+
+    pattern -> flatten (F3) -> place copies in stroke space -> map (R1/R2) -> refit (F20)
+
+Flattening first is what makes corner insertion possible at all: a corner contributes
+*extra points* between two samples, so the thing being mapped has to be a point sequence,
+not a control polygon. Mapping control points directly would be cheaper and wrong — the map
+is nonlinear, so a cubic's image is not a cubic.
+
+Refitting last is `adjustResolution` at `resolution: 0`, which is exactly what F20 built:
+it collapses the flattening back into as few cubics as the tolerance allows **and**
+preserves corners, so the fans inserted at spine corners survive the round trip instead of
+being smoothed away. That is why this phase ran after F20 rather than before it.
+
+### Corners: one sign test, two opposite treatments
+
+With `θ` the signed turn at a corner and `v` the signed offset, the outer side is `v·θ < 0`
+— the same test `offsetPath`'s `joinAtCorner` makes, for the same reason. The outer side
+leaves a wedge that a join fills. The inner side genuinely folds over itself, and the honest
+response is to let it and resolve the fold with a boolean union, because there is no set of
+points that both stays on the offset and does not overlap.
+
+Past the local radius of curvature even that stops being meaningful: the inner offset has
+passed through the centre of curvature and turned inside out. `injectivity` reports it
+rather than pretending, and the demo surfaces the warning.
+
+### Three bugs that only geometry tests could find
+
+**The frame at a junction had no "leaving" side.** `locate` claimed `side: +1` gave the
+frame leaving a junction, but the walk always landed on the arriving segment at `t = 1`, so
+the request silently returned the arriving frame. A pattern copy starting exactly on a
+corner was therefore built half from each frame — a self-crossing ring whose area came out
+at 12 instead of 60. Nothing about the output *looked* malformed; only checking a copy's
+area against its known value caught it.
+
+**The fan was emitted in build order regardless of travel direction.** A closed pattern's
+return edge crosses the corner in *decreasing* `u`, so emitting the fan as built teleported
+to its far end and swept backwards. Which frame to take at a junction, and which way to run
+the fan, both follow the direction of travel — not the index in the point list.
+
+**The fan stepped at a fixed angle.** A chord subtending `θ` at radius `r` sits
+`r(1 − cos(θ/2))` inside the arc, so the angle a given sagitta allows shrinks as the radius
+grows. A fixed step is needlessly fine on a shallow fan and visibly faceted on a deep one;
+the step now comes from the tolerance, and the error falls with it.
+
+### Clipping happens in stroke space, not in the plane
+
+`u ≥ 0` and `u ≤ length` are **half-planes in stroke space**. That is the whole reason
+`endpoints: 'clip'` clips there: a closed pattern can be clipped exactly by
+Sutherland–Hodgman and stays closed, where clipping the bent image would need a boolean
+against a curved band.
+
+### Markers are rigid, and that is the point
+
+`applyMarkers` shares nothing with stroke space. A marker is translated, scaled and rotated
+and never distorted, so an arrowhead stays an arrowhead on a tight curve where a bent copy
+would be visibly sheared. Orientation reuses `nodeNormals`' bisector — including its cusp
+fallback — so a marker and the normal at the same node never disagree about which way the
+path was going.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path

@@ -488,6 +488,82 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Path along a path, and markers (F19)
+
+`src/warp/`. Imports `core/` only.
+
+### Stroke space
+
+- `strokeSpace(spine, {join, miterLimit, smoothTurn, extend, tolerance}) → space` — the
+  coordinate map. `(u, v)` is `u` of **arc length** along the spine and `v` of signed
+  offset across it, along the left normal; the plane point is `P(u) + v·N(u)`. The spine is
+  measured once, at construction, and every query reuses that measurement.
+  - `space.at(u, side)` → `{point, tangent, normal, segIndex, t}`. Exactly at a junction two
+    frames are valid — arriving and leaving — and `side` (−1 / +1) picks between them.
+  - `space.toPlane(u, v, side)`, `space.length`, `space.corners`, `space.curvatureAt(u)`.
+  - `space.mapPolyline(pts)` — maps a stroke-space point sequence, inserting the corner
+    treatment wherever a span crosses a corner, in the direction of travel.
+  - `space.injectivity(v)` → `{overRadius, worst, atU}` — see the fallback below.
+  - `extend: true` continues the frame along the end tangent outside `[0, length]`, which
+    is what an overhanging copy needs.
+- `fromPlane(space, p) → {u, v}` — the inverse, by a sweep plus a golden-section refine.
+- `cornerFan(corner, v, join, miterLimit, tolerance) → points` — what a corner contributes
+  at offset `v`.
+
+### Corners
+
+The frame is discontinuous at a corner, and the two sides need opposite treatment. With `θ`
+the signed turn and `v` the signed offset, the **outer** side is `v·θ < 0`:
+
+- **Outer** — the offsets diverge and leave a wedge, filled by `'miter'` (to the
+  intersection of the two offset lines, subject to `miterLimit`, falling back to bevel),
+  `'round'` (a fan at radius `|v|`, stepped from the tolerance) or `'bevel'` (a chord).
+- **Inner** — they converge and run past each other. Nothing is inserted; the geometry
+  genuinely folds, and `weld` (F6 union) is what resolves it.
+
+**The documented fallback:** when `|v|` exceeds the spine's local radius of curvature, the
+inner offset has passed through the centre of curvature and the map is no longer injective.
+No join style rescues that. `space.injectivity(v)` reports it rather than silently
+producing folded geometry.
+
+### Bending a pattern
+
+- `pathAlongPath(pattern, spine, opts) → Path` — the pattern lives in its own space, **x
+  along** and **y across**, with `y = 0` on the spine; its bounding box sets the natural
+  width.
+  - `fit`: `'repeat'` (natural width, as many as fit), `'repeat-fit'` (repeat, made to come
+    out even), `'stretch'` (one copy scaled to the spine), `'single'` (one copy, natural
+    width).
+  - `endpoints`, for a pattern that does not divide the spine evenly — four distinct
+    behaviours: `'clip'` cuts partial copies at the ends, `'overhang'` draws them in full
+    past the end along the extended frame, `'shrink-to-fit'` narrows the pattern so a whole
+    number fits, `'extend'` keeps the natural width and grows the **gaps** instead. A closed
+    spine has no endpoints, so `'clip'` and `'overhang'` fall back to `'shrink-to-fit'`.
+  - `align` (`'start'|'center'|'end'`) places the slack, `spacing` gaps the copies,
+    `offset` and `scaleY` shift and scale across the spine, `weld` unions abutting copies.
+- `planCopies(naturalW, spineLen, {fit, endpoints, align, spacing})` — the placement
+  arithmetic on its own, without a spine.
+- `clipToSpine(uv, closed, spineLen, endpoints)` — `u ≥ 0` and `u ≤ length` are half-planes
+  *in stroke space*, so a closed pattern clips exactly (Sutherland–Hodgman) and stays
+  closed; an open one splits into pieces.
+- `weldCopies(path, tolerance)` — union of the closed subpaths; open ones pass through
+  untouched, since union is an operation on areas.
+
+### Markers
+
+- `applyMarkers(path, {start, mid, end}, opts) → Path` — patterns placed **at nodes**,
+  rigidly: translated, scaled and rotated, never distorted. Returns only the markers, not
+  the path they decorate.
+  - `orient`: `'auto'`, `'auto-start-reverse'` (the start marker turns 180°, so one
+    arrowhead definition serves both ends), or a fixed angle in radians.
+  - `markerUnits`: `'strokeWidth'` (scale by `strokeWidth`) or `'userSpaceOnUse'`.
+  - `ref` picks which marker point lands on the node.
+- `markerSites(path)` → which node takes which role. A closed subpath has no first or last
+  node, so `start` and `end` both land on the seam and the rest take `mid`.
+- `nodeAngle(node)` — the **bisector** of the incoming and outgoing tangents, which is what
+  SVG `orient="auto"` means at an interior node; using either tangent alone puts an
+  arrowhead visibly askew at every corner. Falls back to the incoming tangent at a cusp.
+
 ## Path cleanup (F20)
 
 - `mergeByDistance(path, tolerance, {scope, normalDot, outAttrs}) → Path` — weld nodes

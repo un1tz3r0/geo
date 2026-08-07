@@ -1,0 +1,538 @@
+[
+ {
+  "id": "straight-spine-is-a-rigid-motion",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "tolerance": 0.05
+  },
+  "expected": 319.9999999999995,
+  "tol": 1e-9
+ },
+ {
+  "id": "straight-spine-preserves-area",
+  "op": "warp.alongArea",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "tolerance": 0.05
+  },
+  "expected": 600,
+  "tol": 1e-9
+ },
+ {
+  "id": "repeat-count-on-a-straight-spine",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "tolerance": 0.05
+  },
+  "expected": 10
+ },
+ {
+  "id": "stretch-is-one-copy",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "stretch",
+   "tolerance": 0.05
+  },
+  "expected": 1
+ },
+ {
+  "id": "stretch-fills-the-spine",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "stretch",
+   "tolerance": 0.05
+  },
+  "expected": 100,
+  "tol": 1e-9
+ },
+ {
+  "id": "single-centred",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "single",
+   "align": "center",
+   "tolerance": 0.05
+  },
+  "expected": 55.00000000000001,
+  "tol": 1e-9
+ },
+ {
+  "id": "single-at-the-end",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "single",
+   "align": "end",
+   "tolerance": 0.05
+  },
+  "expected": 100,
+  "tol": 1e-9
+ },
+ {
+  "id": "corner-round-join-length",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "single",
+   "align": "center",
+   "join": "round",
+   "tolerance": 0.0002
+  },
+  "expected": 41.424621312157896,
+  "tol": 0.002
+ },
+ {
+  "id": "corner-round-join-area",
+  "op": "warp.alongArea",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "single",
+   "align": "center",
+   "join": "round",
+   "tolerance": 0.0002
+  },
+  "expected": 88.27329381399511,
+  "tol": 0.002
+ },
+ {
+  "id": "corner-bevel-join-length",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "single",
+   "align": "center",
+   "join": "bevel",
+   "tolerance": 0.0002
+  },
+  "expected": 40.48528137423851,
+  "tol": 1e-9
+ },
+ {
+  "id": "corner-miter-join-length",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "single",
+   "align": "center",
+   "join": "miter",
+   "tolerance": 0.0002
+  },
+  "expected": 44,
+  "tol": 1e-9
+ },
+ {
+  "id": "corner-miter-limit-falls-back-to-bevel",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "single",
+   "align": "center",
+   "join": "miter",
+   "miterLimit": 1.2,
+   "tolerance": 0.0002
+  },
+  "expected": 40.48528137423851,
+  "tol": 1e-9
+ },
+ {
+  "id": "a-collinear-junction-is-not-a-corner",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L100 0",
+   "fit": "single",
+   "tolerance": 0.05
+  },
+  "expected": 31.999999999999947,
+  "tol": 1e-9
+ },
+ {
+  "id": "inner-side-folds-instead-of-fanning",
+  "op": "warp.alongArea",
+  "input": "M0 0 L10 0 L10 6 L0 6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "repeat",
+   "tolerance": 0.02
+  },
+  "expected": 600,
+  "tol": 0.000001
+ },
+ {
+  "id": "endpoints-clip-cuts-at-the-end",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "clip",
+   "tolerance": 0.05
+  },
+  "expected": 100,
+  "tol": 1e-9
+ },
+ {
+  "id": "endpoints-clip-keeps-a-partial-copy",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "clip",
+   "tolerance": 0.05
+  },
+  "expected": 4
+ },
+ {
+  "id": "endpoints-clip-stays-closed",
+  "op": "warp.alongClosed",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "clip",
+   "tolerance": 0.05
+  },
+  "expected": true
+ },
+ {
+  "id": "endpoints-clip-area",
+  "op": "warp.alongArea",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "clip",
+   "tolerance": 0.05
+  },
+  "expected": 600,
+  "tol": 0.000001
+ },
+ {
+  "id": "endpoints-overhang-runs-past",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "overhang",
+   "tolerance": 0.05
+  },
+  "expected": 120,
+  "tol": 1e-9
+ },
+ {
+  "id": "endpoints-extend-keeps-whole-copies",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "extend",
+   "tolerance": 0.05
+  },
+  "expected": 3
+ },
+ {
+  "id": "endpoints-extend-ends-on-the-spine",
+  "op": "warp.alongMaxX",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "extend",
+   "tolerance": 0.05
+  },
+  "expected": 100,
+  "tol": 1e-9
+ },
+ {
+  "id": "endpoints-shrink-to-fit-count",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "shrink-to-fit",
+   "tolerance": 0.05
+  },
+  "expected": 3
+ },
+ {
+  "id": "endpoints-shrink-to-fit-area",
+  "op": "warp.alongArea",
+  "input": "M0 0 L30 0 L30 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "endpoints": "shrink-to-fit",
+   "tolerance": 0.05
+  },
+  "expected": 600,
+  "tol": 0.000001
+ },
+ {
+  "id": "weld-abutting-copies-into-one",
+  "op": "warp.alongSubpaths",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "weld": true,
+   "tolerance": 0.02
+  },
+  "expected": 1
+ },
+ {
+  "id": "weld-preserves-disjoint-area",
+  "op": "warp.alongArea",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "weld": true,
+   "tolerance": 0.02
+  },
+  "expected": 600,
+  "tol": 0.000001
+ },
+ {
+  "id": "weld-perimeter-drops-interior-edges",
+  "op": "warp.alongLength",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 L100 0",
+   "fit": "repeat",
+   "weld": true,
+   "tolerance": 0.02
+  },
+  "expected": 211.99999999999946,
+  "tol": 0.000001
+ },
+ {
+  "id": "weld-removes-the-inner-fold-overlap",
+  "op": "warp.alongArea",
+  "input": "M0 0 L10 0 L10 6 L0 6 Z",
+  "args": {
+   "other": "M0 0 L50 0 L50 50",
+   "fit": "repeat",
+   "weld": true,
+   "tolerance": 0.02
+  },
+  "expected": 564,
+  "tol": 0.000001
+ },
+ {
+  "id": "curved-spine-stays-closed",
+  "op": "warp.alongClosed",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M0 0 C40 80 120 -60 160 20",
+   "fit": "repeat",
+   "tolerance": 0.02
+  },
+  "expected": true
+ },
+ {
+  "id": "closed-spine-fits-whole-copies",
+  "op": "warp.alongClosed",
+  "input": "M0 0 L10 0 L10 -6 L0 -6 Z",
+  "args": {
+   "other": "M20 0 A20 20 0 1 1 -20 0 A20 20 0 1 1 20 0",
+   "fit": "repeat",
+   "endpoints": "clip",
+   "tolerance": 0.02
+  },
+  "expected": true
+ },
+ {
+  "id": "a-tiny-case-serialized",
+  "op": "warp.alongD",
+  "input": "M0 0 L5 0 L5 -2 L0 -2 Z",
+  "args": {
+   "other": "M0 0 L10 0",
+   "fit": "repeat",
+   "tolerance": 0.05
+  },
+  "expected": "M 0 0 L 5 0 L 5 -2 L 0 -2 Z M 5 0 L 10 0 L 10 -2 L 5 -2 Z"
+ },
+ {
+  "id": "space-length-of-a-curve",
+  "op": "warp.spaceLength",
+  "input": "M0 0 C40 80 120 -60 160 20",
+  "args": {},
+  "expected": 188.22256582715468,
+  "tol": 0.000001
+ },
+ {
+  "id": "a-right-angle-is-one-corner",
+  "op": "warp.cornerCount",
+  "input": "M0 0 L50 0 L50 50",
+  "args": {},
+  "expected": 1
+ },
+ {
+  "id": "a-right-angle-turns-by-a-quarter",
+  "op": "warp.cornerTurn",
+  "input": "M0 0 L50 0 L50 50",
+  "args": {},
+  "expected": 1.5707963267948966,
+  "tol": 1e-9
+ },
+ {
+  "id": "a-cusp-turns-by-a-half",
+  "op": "warp.cornerTurn",
+  "input": "M0 0 L50 0 L0 0",
+  "args": {},
+  "expected": 3.141592653589793,
+  "tol": 1e-9
+ },
+ {
+  "id": "a-smooth-join-is-no-corner",
+  "op": "warp.cornerCount",
+  "input": "M0 0 C20 0 30 0 50 0 C70 0 80 0 100 0",
+  "args": {},
+  "expected": 0
+ },
+ {
+  "id": "offset-inside-the-radius-of-curvature",
+  "op": "warp.overRadius",
+  "input": "M20 0 A20 20 0 1 1 -20 0 A20 20 0 1 1 20 0",
+  "args": {
+   "v": 5
+  },
+  "expected": false
+ },
+ {
+  "id": "offset-past-the-radius-of-curvature",
+  "op": "warp.overRadius",
+  "input": "M20 0 A20 20 0 1 1 -20 0 A20 20 0 1 1 20 0",
+  "args": {
+   "v": 25
+  },
+  "expected": true
+ },
+ {
+  "id": "offset-past-it-the-other-way",
+  "op": "warp.overRadius",
+  "input": "M20 0 A20 20 0 1 1 -20 0 A20 20 0 1 1 20 0",
+  "args": {
+   "v": -25
+  },
+  "expected": false
+ },
+ {
+  "id": "the-map-round-trips",
+  "op": "warp.roundTrip",
+  "input": "M0 0 C40 80 120 -60 160 20",
+  "args": {},
+  "expected": 6.037830360128282e-7,
+  "tol": 0.000001
+ },
+ {
+  "id": "marker-roles-on-an-open-path",
+  "op": "warp.markerRoles",
+  "input": "M0 0 L10 0 L20 10 L30 10",
+  "args": {},
+  "expected": "start,mid,mid,end"
+ },
+ {
+  "id": "marker-roles-on-a-closed-path",
+  "op": "warp.markerRoles",
+  "input": "M0 0 L10 0 L10 10 L0 10 Z",
+  "args": {},
+  "expected": "start,end,mid,mid,mid"
+ },
+ {
+  "id": "one-marker-per-node",
+  "op": "warp.markerCount",
+  "input": "M0 0 L10 0 L20 10 L30 10",
+  "args": {
+   "marker": "M0 -2 L6 0 L0 2 Z"
+  },
+  "expected": 4
+ },
+ {
+  "id": "auto-orientation-bisects-at-a-corner",
+  "op": "warp.markerAngle",
+  "input": "M0 0 L10 0 L10 10",
+  "args": {
+   "index": 1
+  },
+  "expected": 0.7853981633974483,
+  "tol": 1e-9
+ },
+ {
+  "id": "auto-orientation-at-an-end-node",
+  "op": "warp.markerAngle",
+  "input": "M0 0 L10 0 L10 10",
+  "args": {
+   "index": 0
+  },
+  "expected": 0,
+  "tol": 1e-9
+ },
+ {
+  "id": "marker-scales-with-the-stroke-width",
+  "op": "warp.markerMaxX",
+  "input": "M0 0 L100 0",
+  "args": {
+   "marker": "M0 -2 L6 0 L0 2 Z",
+   "roles": [
+    "start"
+   ],
+   "strokeWidth": 4
+  },
+  "expected": 24,
+  "tol": 1e-9
+ },
+ {
+  "id": "marker-in-user-space-ignores-it",
+  "op": "warp.markerMaxX",
+  "input": "M0 0 L100 0",
+  "args": {
+   "marker": "M0 -2 L6 0 L0 2 Z",
+   "roles": [
+    "start"
+   ],
+   "strokeWidth": 4,
+   "markerUnits": "userSpaceOnUse"
+  },
+  "expected": 6,
+  "tol": 1e-9
+ },
+ {
+  "id": "auto-start-reverse-turns-the-start-around",
+  "op": "warp.markerMaxX",
+  "input": "M0 0 L100 0",
+  "args": {
+   "marker": "M0 -2 L6 0 L0 2 Z",
+   "roles": [
+    "start"
+   ],
+   "orient": "auto-start-reverse"
+  },
+  "expected": 2.4492935982947064e-16,
+  "tol": 1e-9
+ }
+]

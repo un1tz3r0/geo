@@ -814,30 +814,30 @@ New module `src/core/edit.js`. Items **Q1–Q5**.
       path is identity)
 - [x] Q5: index exports; corpus `edit.json`; REFERENCE / DESIGN / CHANGELOG
 
-## Phase 20 — F19 path-along-path & markers (planned 2026-08-05)
+## Phase 20 — F19 path-along-path & markers ✅
 New module `src/warp/`. Items **R1–R6**.
-- [ ] R1: `strokeSpace(spine, opts)` — the coordinate map. A point `(u, v)` in stroke
+- [x] R1: `strokeSpace(spine, opts)` — the coordinate map. A point `(u, v)` in stroke
       space (u = arc length along the spine, v = signed offset) maps to the plane via
       F14's frame at `pointAtLength(spine, u)`. Provides `toStrokeSpace`/`fromStrokeSpace`
       for points and paths + tests (round-trip; a straight spine is a rigid motion)
-- [ ] R2: corner handling — the actual difficulty. At a **convex** corner the outer side
+- [x] R2: corner handling — the actual difficulty. At a **convex** corner the outer side
       stretches and the map is not injective on the inner side; at a **concave** corner the
       inner offset self-intersects. Modes: `'miter'`/`'round'`/`'bevel'` fan on the
       outside, and overlap removal (F6 union) on the inside, with a documented fallback
       when the pattern is deeper than the corner's radius of curvature + tests on a
       right-angle and a cusp
-- [ ] R3: `pathAlongPath(pattern, spine, opts)` — fitting and spacing: `fit:'stretch' |
+- [x] R3: `pathAlongPath(pattern, spine, opts)` — fitting and spacing: `fit:'stretch' |
       'repeat' | 'repeat-fit' | 'single'`, `spacing`, `align`, and `weld` (merge abutting
       copies via F6 union, with a coincidence tolerance) + tests (arc-length spacing is
       uniform on a curved spine; welded output is a single subpath)
-- [ ] R4: endpoint handling — `endpoints:'clip' | 'extend' | 'shrink-to-fit' | 'overhang'`
+- [x] R4: endpoint handling — `endpoints:'clip' | 'extend' | 'shrink-to-fit' | 'overhang'`
       for a pattern that does not divide the spine length evenly + tests
-- [ ] R5: `applyMarkers(path, {start, mid, end}, opts)` — patterns placed at nodes rather
+- [x] R5: `applyMarkers(path, {start, mid, end}, opts)` — patterns placed at nodes rather
       than continuously, with SVG's orientation semantics (`auto`, `auto-start-reverse`, a
       fixed angle) and scaling relative to stroke width. Reuses `nodeNormals` for
       placement and bisector orientation; F15's `<marker>` element feeds this once it lands
       + tests
-- [ ] R6: index exports + layering test (`warp/` imports `core/` only); corpus
+- [x] R6: index exports + layering test (`warp/` imports `core/` only); corpus
       `warp.json`; demo `examples/path-along-path.html`; REFERENCE / DESIGN / CHANGELOG
 
 ## Phase 21 — F20 path cleanup & resolution ✅
@@ -884,8 +884,11 @@ Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89
 Phase 17 (F13 bounding volumes & shape search) complete incl. the demo — 987 tests
 passing.
 Phase 19 (F18 locators, insertion, crop) complete — 1037 tests passing.
-Phase 20 (F19 path-along-path & markers) is the last one outstanding.
-Phase 21 (F20 path cleanup) complete — 1078 tests passing. **D-A resolved**:
+Phase 21 (F20 path cleanup) complete — 1078 tests passing.
+Phase 20 (F19 path-along-path & markers) complete — 1178 tests passing. Phases 20 and 21
+ran in the opposite order to their numbering: F19 needs F20's welding and refitting.
+**Only Phase 18 P3 remains** — setting `interiorSide` at the producers that open a
+closed path, `crop` especially. **D-A resolved**:
 node-index addressing over the current segment model; junction attributes ride on the
 segment that starts at the junction. That also closes Phase 18's P2, so Phase 18 is now
 fully subsumed.

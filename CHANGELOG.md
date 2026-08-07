@@ -6,6 +6,53 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.22.0 — 2026-08-07
+
+**On the version number.** Versions have tracked the last completed phase. Phases 20 and 21
+were executed in the opposite order to their numbering — deliberately, because F19 needs
+F20's `mergeByDistance` for welding and `adjustResolution` for refitting — so `0.21.0`
+shipped first and this release cannot be `0.20.0` without going backwards. `0.22.0` is one
+past the last phase in the plan. From here versions stop tracking phase numbers.
+
+Every phase is now complete except **Phase 18 P3**, which remains partial: `interiorSide`
+still has to be set by the producers that open a closed path, `crop` especially.
+
+### Added
+- **Phase 20 — F19 path along a path, and markers** (`src/warp/`), items R1–R6.
+  - `strokeSpace` (R1) — the coordinate map. `(u, v)` is arc length along the spine and
+    signed offset across it. The spine is measured once at construction and every query
+    reuses it.
+  - Corner handling (R2), the real work of the phase. With `θ` the signed turn and `v` the
+    signed offset, the outer side is `v·θ < 0`: it leaves a wedge, filled by a `miter`,
+    `round` or `bevel` join. The inner side converges and genuinely folds, so nothing is
+    inserted and F6's union resolves it. Past the local radius of curvature the map stops
+    being injective altogether — `injectivity` reports that rather than silently producing
+    folded geometry.
+  - `pathAlongPath` (R3) with `fit`, `spacing`, `align`, `offset`, `scaleY` and `weld`, and
+    four genuinely distinct `endpoints` modes (R4): `clip`, `overhang`, `shrink-to-fit`
+    (narrow the pattern) and `extend` (grow the gaps). A closed spine has no endpoints, so
+    the modes that describe one fall back to fitting evenly.
+  - `applyMarkers` (R5) — rigid placement at nodes with SVG's `orient` semantics, including
+    `auto-start-reverse`, and scaling relative to stroke width. Orientation reuses
+    `nodeNormals`' bisector, which is what `orient="auto"` means at an interior node.
+  - Exports, the `warp/` layering test, corpus `warp.json` (47 cases) and the
+    `examples/path-along-path.html` demo (R6). 1178 tests passing.
+
+### Fixed
+- Three bugs in the new corner handling, none of which made malformed-looking output:
+  - `locate` claimed `side: +1` gave the frame *leaving* a junction, but the walk always
+    landed on the arriving segment, so a pattern copy starting exactly on a corner was
+    built half from each frame — a self-crossing ring whose area came out at 12 instead of
+    60.
+  - The corner fan was emitted in build order regardless of travel direction, so a closed
+    pattern's return edge — which crosses the corner in decreasing `u` — teleported to the
+    far end of the fan and swept backwards.
+  - The fan stepped at a fixed angle rather than from the tolerance, which is needlessly
+    fine on a shallow fan and visibly faceted on a deep one.
+- `planCopies` placed one copy too many under `clip`/`overhang`: the count is how many
+  copies *start* before the end, not how many finish inside it, so an extra copy was being
+  placed exactly at the end contributing nothing.
+
 ## 0.21.0 — 2026-08-07
 
 ### Added

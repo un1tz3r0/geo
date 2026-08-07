@@ -611,3 +611,36 @@ test('public API exposes typed attributes and interior side (Phase 13.6, F22)', 
     assert.ok(Math.abs(api.pathArea(grown)) > 100, 'outward always grows');
   }
 });
+
+test('warp (src/warp) imports only from core/ or its own layer', () => {
+  const warpDir = join(here, '..', 'src', 'warp');
+  const importRe = /from\s+['"]([^'"]+)['"]/g;
+  for (const f of readdirSync(warpDir)) {
+    if (!f.endsWith('.js')) continue;
+    const src = readFileSync(join(warpDir, f), 'utf8');
+    for (const m of src.matchAll(importRe)) {
+      const spec = m[1];
+      assert.ok(
+        spec.startsWith('./') || spec.startsWith('../core/'),
+        `${f}: import '${spec}' must stay within warp/ or ../core/`,
+      );
+    }
+  }
+});
+
+test('public API exposes the warp surface (Phase 20, F19)', () => {
+  for (const name of [
+    'strokeSpace',
+    'fromPlane',
+    'cornerFan',
+    'pathAlongPath',
+    'planCopies',
+    'clipToSpine',
+    'weldCopies',
+    'applyMarkers',
+    'markerSites',
+    'nodeAngle',
+  ]) {
+    assert.equal(typeof api[name], 'function', `${name} must be exported`);
+  }
+});

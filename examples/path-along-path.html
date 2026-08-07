@@ -1,0 +1,221 @@
+<title>Path along a path &amp; markers — @geo/paths</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="common/demo.css" />
+
+<header class="demo-header">
+  <h1>Path along a path &amp; markers</h1>
+  <span class="sub">bending a pattern through stroke space, where corners are the hard part</span>
+  <a class="home" href="index.html">← all demos</a>
+</header>
+
+<main class="demo-main">
+  <div class="stage">
+    <div class="canvas-frame"><canvas id="c"></canvas></div>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+
+<script type="module">
+  import {
+    parsePath, pathBoundingBox, pathArea, pathLength,
+    strokeSpace, pathAlongPath, applyMarkers, markerSites,
+  } from '../src/index.js';
+  import { palette, clear, drawGrid, drawPath, drawDot, drawText, drawLine } from './common/render.js';
+  import { makeStage } from './common/stage.js';
+  import { makePanel } from './common/ui.js';
+
+  // Spines chosen so the corner treatment is visible rather than incidental. The right
+  // angle and the zig-zag put copies across a hard turn; the cusp is the extreme case
+  // (a full reversal); the circle has no endpoints at all, so the fit modes that describe
+  // an endpoint have nothing to describe and the copies must come out even.
+  const SPINES = {
+    'Right angle': 'M20 40 L160 40 L160 180',
+    'Gentle curve': 'M20 100 C60 20 140 180 220 100',
+    'Zig-zag': 'M20 60 L70 140 L120 60 L170 140 L220 60',
+    Cusp: 'M20 100 L140 100 L60 100',
+    'Tight arc': 'M40 140 A70 70 0 0 1 180 140',
+    Circle: 'M60 100 A60 60 0 1 1 180 100 A60 60 0 1 1 60 100',
+    Wave: 'M20 100 C50 40 80 160 110 100 C140 40 170 160 200 100',
+  };
+
+  // Patterns sit in their own space: x runs along the spine, y across it, y = 0 on the
+  // spine. Each one shows a different thing — the tooth is deep enough to fold visibly on
+  // the inside of a corner, the bar is a plain rectangle for reading distortion, and the
+  // open zig has no area at all so weld must leave it alone.
+  const PATTERNS = {
+    Tooth: 'M0 0 L14 0 L14 -14 L0 -14 Z',
+    Bar: 'M0 -3 L20 -3 L20 3 L0 3 Z',
+    Chevron: 'M0 8 L10 -8 L20 8 L16 8 L10 0 L4 8 Z',
+    Scallop: 'M0 0 C0 -12 20 -12 20 0 Z',
+    'Open zig': 'M0 6 L7 -6 L14 6',
+    Diamond: 'M0 0 L9 -9 L18 0 L9 9 Z',
+  };
+
+  const MARKERS = {
+    Arrow: 'M0 -4 L10 0 L0 4 Z',
+    Dot: 'M-3 0 A3 3 0 1 1 3 0 A3 3 0 1 1 -3 0 Z',
+    Tick: 'M0 -6 L0 6 L1.5 6 L1.5 -6 Z',
+  };
+
+  const canvas = document.getElementById('c');
+  const state = { spine: null, pattern: null, result: null, markers: null, sites: [], ms: 0, note: '' };
+
+  function recompute() {
+    const spine = parsePath(SPINES[panel.get('spine')]);
+    const pattern = parsePath(PATTERNS[panel.get('pattern')]);
+    const t0 = performance.now();
+
+    let result = null;
+    let note = '';
+    try {
+      result = pathAlongPath(pattern, spine, {
+        fit: panel.get('fit'),
+        endpoints: panel.get('endpoints'),
+        align: panel.get('align'),
+        spacing: panel.get('spacing'),
+        offset: panel.get('offset'),
+        scaleY: panel.get('scaleY'),
+        join: panel.get('join'),
+        miterLimit: panel.get('miterLimit'),
+        weld: panel.get('weld'),
+        tolerance: panel.get('tolerance'),
+      });
+    } catch (err) {
+      note = err.message;
+    }
+
+    const markers = panel.get('showMarkers')
+      ? applyMarkers(
+          spine,
+          { start: parsePath(MARKERS[panel.get('marker')]), mid: parsePath(MARKERS[panel.get('marker')]), end: parsePath(MARKERS[panel.get('marker')]) },
+          { orient: panel.get('reverseStart') ? 'auto-start-reverse' : 'auto', strokeWidth: panel.get('markerScale') },
+        )
+      : null;
+
+    state.ms = performance.now() - t0;
+    state.spine = spine;
+    state.pattern = pattern;
+    state.result = result;
+    state.markers = markers;
+    state.sites = panel.get('showMarkers') ? markerSites(spine) : [];
+    state.note = note;
+
+    fitView();
+    stage.render();
+    report();
+  }
+
+  function report() {
+    if (state.note) {
+      panel.setReadout('info', state.note);
+      return;
+    }
+    const r = state.result;
+    if (!r) return;
+    const space = strokeSpace(state.spine);
+    // The depth the pattern actually reaches across the spine, checked against the spine's
+    // own radius of curvature. Past that the map stops being injective — no join style
+    // rescues it, because the geometry really has folded through the centre of curvature.
+    const box = pathBoundingBox(state.pattern);
+    const depth = Math.max(Math.abs(box.minY), Math.abs(box.maxY)) * panel.get('scaleY') + Math.abs(panel.get('offset'));
+    const inj = space.injectivity(depth);
+    const injNote = inj.overRadius
+      ? ` · ⚠ depth ${depth.toFixed(1)} exceeds the radius of curvature (×${inj.worst.toFixed(2)}) near u=${inj.atU.toFixed(0)} — the inner side folds through the centre`
+      : ` · depth ${depth.toFixed(1)} is ${(inj.worst * 100).toFixed(0)}% of the tightest radius`;
+    panel.setReadout(
+      'info',
+      `${r.subpaths.length} subpath${r.subpaths.length === 1 ? '' : 's'} · ` +
+        `spine ${space.length.toFixed(1)} · ${space.corners.length} corner${space.corners.length === 1 ? '' : 's'} · ` +
+        `perimeter ${pathLength(r).toFixed(1)} · area ${Math.abs(pathArea(r)).toFixed(1)}` +
+        injNote +
+        ` · ${state.ms.toFixed(1)} ms`,
+    );
+  }
+
+  function fitView() {
+    let box = pathBoundingBox(state.spine);
+    for (const p of [state.result, state.markers]) {
+      const b = p && p.subpaths.length ? pathBoundingBox(p) : null;
+      if (!b || !box) continue;
+      box = {
+        minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY),
+        maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY),
+      };
+    }
+    if (box) stage.fitTo(box, 56);
+  }
+
+  const stage = makeStage(canvas, (ctx, view, dims) => {
+    clear(ctx, dims);
+    drawGrid(ctx, view, dims, 20);
+
+    // The spine itself, faint — it is the coordinate axis, not the artwork.
+    drawPath(ctx, view, state.spine, { stroke: palette.muted, width: 1.5, dash: [5, 4] });
+
+    if (state.result) {
+      drawPath(ctx, view, state.result, { fill: palette.primarySoft });
+      drawPath(ctx, view, state.result, { stroke: palette.ink, width: 1.5 });
+    }
+
+    // Corners are what the whole phase is about, so mark them and say which side fans.
+    if (panel.get('showCorners')) {
+      const space = strokeSpace(state.spine);
+      for (const c of space.corners) {
+        const sp = view.toScreen(c.point);
+        drawDot(ctx, sp, { r: 4, fill: palette.secondary });
+        drawText(ctx, `${((c.turn * 180) / Math.PI).toFixed(0)}°`, { x: sp.x + 8, y: sp.y - 8 }, { color: palette.secondary });
+        // The outward direction: v·turn < 0 is the side that fans.
+        const n = { x: -c.tangentIn.y, y: c.tangentIn.x };
+        const s = c.turn > 0 ? -1 : 1;
+        const tip = view.toScreen({ x: c.point.x + n.x * s * 26, y: c.point.y + n.y * s * 26 });
+        drawLine(ctx, sp, tip, { color: palette.secondary, width: 1, dash: [3, 3] });
+        drawText(ctx, 'fans', { x: tip.x + 4, y: tip.y }, { color: palette.secondary, font: '10px ui-monospace, monospace' });
+      }
+    }
+
+    if (state.markers) {
+      drawPath(ctx, view, state.markers, { fill: palette.secondarySoft });
+      drawPath(ctx, view, state.markers, { stroke: palette.secondary, width: 1.25 });
+      for (const s of state.sites) drawDot(ctx, view.toScreen(s.node.point), { r: 2, fill: palette.secondary });
+    }
+  });
+
+  const panel = makePanel(
+    document.getElementById('panel'),
+    [
+      { type: 'select', id: 'spine', label: 'Spine', options: Object.keys(SPINES), value: 'Right angle' },
+      { type: 'select', id: 'pattern', label: 'Pattern', options: Object.keys(PATTERNS), value: 'Tooth' },
+      { type: 'group', label: 'Fitting' },
+      { type: 'select', id: 'fit', label: 'Fit', options: ['repeat', 'repeat-fit', 'stretch', 'single'], value: 'repeat' },
+      { type: 'select', id: 'endpoints', label: 'Endpoints', options: ['shrink-to-fit', 'clip', 'overhang', 'extend'], value: 'shrink-to-fit' },
+      { type: 'select', id: 'align', label: 'Align slack', options: ['start', 'center', 'end'], value: 'start' },
+      { type: 'slider', id: 'spacing', label: 'Spacing', min: 0, max: 30, step: 1, value: 0 },
+      { type: 'group', label: 'Across the spine' },
+      { type: 'slider', id: 'offset', label: 'Offset', min: -30, max: 30, step: 1, value: 0 },
+      { type: 'slider', id: 'scaleY', label: 'Scale across', min: 0.2, max: 4, step: 0.1, value: 1, fmt: (v) => v.toFixed(1) },
+      { type: 'group', label: 'Corners' },
+      { type: 'select', id: 'join', label: 'Join', options: ['round', 'miter', 'bevel'], value: 'round' },
+      { type: 'slider', id: 'miterLimit', label: 'Miter limit', min: 1, max: 10, step: 0.5, value: 4, fmt: (v) => v.toFixed(1) },
+      { type: 'toggle', id: 'showCorners', label: 'Mark corners &amp; fan side', value: true },
+      { type: 'group', label: 'Output' },
+      { type: 'toggle', id: 'weld', label: 'Weld copies (union)', value: false },
+      { type: 'slider', id: 'tolerance', label: 'Tolerance', min: 0.002, max: 0.5, step: 0.002, value: 0.02, fmt: (v) => v.toFixed(3) },
+      { type: 'group', label: 'Markers' },
+      { type: 'toggle', id: 'showMarkers', label: 'Show markers', value: false },
+      { type: 'select', id: 'marker', label: 'Marker', options: Object.keys(MARKERS), value: 'Arrow' },
+      { type: 'slider', id: 'markerScale', label: 'Stroke width', min: 0.5, max: 4, step: 0.25, value: 1, fmt: (v) => v.toFixed(2) },
+      { type: 'toggle', id: 'reverseStart', label: 'auto-start-reverse', value: false },
+      { type: 'group', label: 'Result' },
+      { type: 'readout', id: 'info', label: '' },
+    ],
+    (id) => {
+      if (id === 'showCorners') {
+        stage.render();
+        return;
+      }
+      recompute();
+    },
+  );
+
+  recompute();
+</script>

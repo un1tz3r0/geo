@@ -53,6 +53,9 @@ import { mergeByDistance, dissolveDegenerate, adjustResolution, cleanPath } from
 import { linearizePath } from '../src/core/linearize.js';
 import { nearestPoint, pointAt as segPointAt } from '../src/core/segment.js';
 import { transformPath, composeAll, translation, rotation, scaling } from '../src/core/affine.js';
+import { strokeSpace, fromPlane } from '../src/warp/strokespace.js';
+import { pathAlongPath } from '../src/warp/along.js';
+import { applyMarkers, markerSites, nodeAngle } from '../src/warp/markers.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -76,6 +79,17 @@ function refitDeviation(input, args) {
   }
   return worst;
 }
+
+// F19 helpers: the pattern arrives as `input`, the spine as `args.other`.
+const alongPath = (input, args) => {
+  const { other, ...opts } = args;
+  return pathAlongPath(parsePath(input), parsePath(other), opts);
+};
+const markersOf = (input, args) => {
+  const { marker, roles = ['start', 'mid', 'end'], ...opts } = args;
+  const m = parsePath(marker);
+  return applyMarkers(parsePath(input), Object.fromEntries(roles.map((r) => [r, m])), opts);
+};
 
 const countSegments = (p) => p.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
 
@@ -185,6 +199,43 @@ const OPS = {
   // pinning the exact number would fire on any legitimate improvement to the fitter.
   'clean.refitWithinBudget': (input, args) => refitDeviation(input, args) <= args.tolerance,
   'clean.flattenRefitDeviation': (input, args) => refitDeviation(input, args),
+  // ── F19 — path along a path, and markers (Phase 20) ────────────────────────
+  // The spine is a second `d` string in `args.other`, matching the convention the boolean
+  // and distance cases already use for a second path.
+  'warp.alongSubpaths': (input, args) => alongPath(input, args).subpaths.length,
+  'warp.alongLength': (input, args) => pathLengthOf(alongPath(input, args)),
+  'warp.alongArea': (input, args) => Math.abs(pathArea(alongPath(input, args))),
+  'warp.alongMaxX': (input, args) => pathBoundingBox(alongPath(input, args)).maxX,
+  'warp.alongClosed': (input, args) => alongPath(input, args).subpaths.every((sp) => sp.closed),
+  'warp.alongD': (input, args) => serializePath(alongPath(input, args)),
+
+  'warp.spaceLength': (input) => strokeSpace(parsePath(input)).length,
+  'warp.cornerCount': (input, args) => strokeSpace(parsePath(input), args).corners.length,
+  'warp.cornerTurn': (input, args) =>
+    strokeSpace(parsePath(input), args).corners[args?.index ?? 0].turn,
+  'warp.overRadius': (input, args) => strokeSpace(parsePath(input)).injectivity(args.v).overRadius,
+  'warp.roundTrip': (input) => {
+    // The map's own consistency as one number: the worst round-trip error over a grid.
+    const space = strokeSpace(parsePath(input));
+    let worst = 0;
+    for (let i = 0; i <= 8; i++) {
+      for (const v of [-4, 0, 3]) {
+        const u = (space.length * i) / 8;
+        const back = fromPlane(space, space.toPlane(u, v));
+        worst = Math.max(worst, Math.abs(back.u - u), Math.abs(back.v - v));
+      }
+    }
+    return worst;
+  },
+
+  'warp.markerCount': (input, args) => markersOf(input, args).subpaths.length,
+  'warp.markerRoles': (input) =>
+    markerSites(parsePath(input))
+      .map((s) => s.role)
+      .join(','),
+  'warp.markerAngle': (input, args) => nodeAngle(markerSites(parsePath(input))[args.index].node),
+  'warp.markerMaxX': (input, args) => pathBoundingBox(markersOf(input, args)).maxX,
+
   'clean.subpathCount': (input, args) => cleanOp(input, args).subpaths.length,
   'clean.closed': (input, args) => cleanOp(input, args).subpaths[0].closed,
   'edit.locate': (input, args) => resolveLocator(parsePath(input), args.locator).point,
