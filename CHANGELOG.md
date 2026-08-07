@@ -6,6 +6,27 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.19.0 — 2026-08-06
+
+### Added
+- **Phase 19 — F18 path editing** (`src/core/edit.js`), items Q1–Q5, plus Phase 18's P2.
+  - **Decision D-A resolved**: junctions are addressed by **node index** over the existing
+    segment model — `nodeNormals`' order — rather than by introducing a vertex type. A test
+    pins `pathNodes` against `nodeNormals` so the two cannot drift. Junction attributes ride
+    on the segment that *starts* at the junction, which is what closes P2.
+  - `resolveLocator` — one resolver for every addressing mode: arc length (absolute or
+    normalized), node index, **fractional** node index (interpolating by arc length, not by
+    parameter), relative distance forward/backward, a direction chosen by what it heads
+    `toward`, a direction chosen by `side` relative to the interior, and a distance given as
+    a proportion of the span between two points. `wrap` wraps a closed subpath instead of
+    clamping. Every mode lands **on the path**.
+  - `insertPointAt` — adds a junction without moving the curve; a no-op at an existing node.
+  - `crop` — the piece between two locators, always open, carrying `interiorSide` forward
+    (D-B) since an open path cannot derive it. `wrap` spans the seam; a full-length wrap
+    crop opens the loop.
+  - `pathNodes`, `nodeCount`, `nodeLength`, `measureSubpath`. Corpus `edit.json` (23 cases).
+  - 1037 tests passing.
+
 ## 0.17.0 — 2026-08-06
 
 ### Added

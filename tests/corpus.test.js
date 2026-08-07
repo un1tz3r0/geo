@@ -48,6 +48,7 @@ import {
   boundingRoundRect,
 } from '../src/core/fit.js';
 import { searchShape } from '../src/core/search.js';
+import { resolveLocator, insertPointAt, crop, nodeCount } from '../src/core/edit.js';
 import { transformPath, composeAll, translation, rotation, scaling } from '../src/core/affine.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -125,6 +126,22 @@ const OPS = {
   // F13. Exact fitters get exact expectations; the two iterative ones are pinned on cases
   // where the answer is known in closed form (a triangle's minimal trapezoid is the
   // triangle; a zero-radius round rect is the rectangle).
+  // F18. Locators are pinned by the point they resolve to — the observable a caller
+  // actually uses — and crop by its serialized `d`, which catches a wrong span, a wrong
+  // direction and a lost segment in one value.
+  'edit.locate': (input, args) => resolveLocator(parsePath(input), args.locator).point,
+  'edit.nodeCount': (input) => nodeCount(parsePath(input).subpaths[0]),
+  'edit.insertD': (input, args) => serializePath(insertPointAt(parsePath(input), args.locator)),
+  'edit.insertLength': (input, args) =>
+    pathLengthOf(insertPointAt(parsePath(input), args.locator)),
+  'edit.cropD': (input, args) =>
+    serializePath(crop(parsePath(input), args.from, args.to, args.opts ?? {})),
+  'edit.cropLength': (input, args) =>
+    pathLengthOf(crop(parsePath(input), args.from, args.to, args.opts ?? {})),
+  'edit.cropSide': (input, args) => {
+    const got = crop(parsePath(input), args.from, args.to, args.opts ?? {});
+    return got.subpaths.length ? interiorSideOf(got.subpaths[0]) : null;
+  },
   'fit.support': (input, args) => supportPointOfPath(parsePath(input), { x: args.dx, y: args.dy }).point,
   'fit.hullArea': (input) => Math.abs(pathArea(convexHull(parsePath(input), { tolerance: 1e-6 }))),
   'fit.hullPoints': (input) => convexHullPoints(parsePath(input), { tolerance: 1e-6 }).length,

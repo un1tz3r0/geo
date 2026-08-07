@@ -186,6 +186,17 @@ export { fillBetween, areaBetween } from './core/between.js';
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';
 
+// --- path editing: locators, insertion, crop (F18) ---
+export {
+  resolveLocator,
+  insertPointAt,
+  crop,
+  pathNodes,
+  nodeCount,
+  nodeLength,
+  measureSubpath,
+} from './core/edit.js';
+
 // --- bounding volumes & shape search (F13) ---
 export { supportPoint, supportPointOfPath, convexHull, convexHullPoints } from './core/hull.js';
 export {

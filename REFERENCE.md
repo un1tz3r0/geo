@@ -488,6 +488,41 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Path editing — locators, insertion, crop (F18)
+
+Junctions are addressed by **node index**, not by a vertex type (decision D-A): a closed
+subpath of *n* segments has *n* nodes (node *k* starts segment *k*, node 0 is the seam); an
+open one has *n+1*. This is exactly `nodeNormals`' order, and a test pins the two together.
+
+- `resolveLocator(path, locator) → {subpathIndex, segIndex, t, s, point} | null` — one
+  resolver for every addressing mode. All of them land **on the path**; they differ only in
+  how they choose the point.
+  - `{subpath?, length}` — arc length; `normalized: true` makes it a fraction. A bare
+    number is shorthand for `{length}`.
+  - `{subpath?, node}` — node index. A **fractional** index interpolates by *arc length*
+    between that node and the next (half way between two nodes means half the distance).
+  - `{from, distance}` — along the path from a reference locator or node index; positive is
+    forward in path order, negative backward.
+  - `{from, distance, toward}` — the sign is chosen so the point moves toward the given
+    point or locator.
+  - `{from, distance, side: 'left'|'right'}` — the sign is chosen relative to the subpath's
+    interior (F22 `interiorSideOf`), so it survives a reversed winding.
+  - `distance` may be `{proportionalTo: [a, b], factor}` — a fraction of the straight-line
+    span between two named points.
+  - `wrap: true` wraps past the seam of a closed subpath instead of clamping.
+- `pathNodes(path) → [{subpathIndex, nodeIndex, s, point}]`, `nodeCount(subpath)`,
+  `nodeLength(measure, nodeIndex)`, `measureSubpath(subpath)` — the arc-length measurement
+  the locators share, exposed so callers can avoid re-measuring too.
+- `insertPointAt(path, locator, {outAttrs}) → Path` — adds a junction **without moving the
+  curve** (kernel `splitAt`). Landing on an existing node is a no-op, not a zero-length
+  segment. Per D-A, `outAttrs` tags the segment that *starts* at the new junction.
+- `crop(path, from, to, {wrap, outAttrs}) → Path` — the piece between two locators, always
+  an **open** subpath. A closed subpath carries its `interiorSide` forward (D-B), since
+  once open that is no longer derivable. Without `wrap`, a `to` before `from` yields an
+  empty path rather than a silently reversed one; with it, the crop runs past the seam, and
+  a full-length wrap crop opens the loop at the seam. `from` and `to` must address the same
+  subpath.
+
 ## Bounding volumes & shape search (F13)
 
 Everything works on the **convex hull of the true curve**, not on control points: a bound

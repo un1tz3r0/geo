@@ -1021,6 +1021,58 @@ shape — recomputing supporting lines inside the slope-pair loop instead of onc
 That is the same failure that cost F16 a 200× slowdown, and it is now three for three: the
 rule is that anything called inside a candidate loop must not re-derive whole-path state.
 
+## Path editing — nodes, locators, crop (Phase 19, F18)
+
+`src/core/edit.js`.
+
+### D-A resolved: nodes, not vertices (2026-08-06, per user)
+
+Junctions are addressed by **node index** over the existing segment model, reusing the
+order `nodeNormals` already defines, rather than introducing a first-class vertex type.
+The vertex spike (branch `spike/vertex-model`) measured the alternative: the corpus is
+model-independent, `resolveSegment` costs ~5 % on the tightest op, but **22 files walk
+`sp.segments`**, so a vertex model is a *storage and editing* model rather than an
+algorithmic one — and two of its three motivations had already been delivered by F21 and
+`validatePath`. Deferred, not rejected; the spike branch and its findings remain.
+
+The consequence is that a junction has nowhere of its own to store data, so attributes for
+a junction ride on the segment that **starts** at it. `insertPointAt`'s `outAttrs` follows
+that convention, which is what closes Phase 18's P2.
+
+A test pins `pathNodes` against `nodeNormals`. That is deliberate: the whole value of node
+addressing is that it reuses an order the library already commits to, and if the two ever
+drift, the addressing quietly means something other than what every other consumer thinks.
+
+### One resolver, many modes
+
+Every addressing mode the user asked for — arc length, node index, fractional node index,
+relative distance forward or backward, a direction chosen by what it heads *toward*, a
+direction chosen relative to the interior, and a distance given as a proportion of the span
+between two points — resolves through `resolveLocator` to one `{subpathIndex, segIndex, t,
+s}`.
+
+They all land **on the path**. An earlier draft split the direction-based forms into a
+second, shape-*changing* function; the user corrected that, and the correction is the
+better design: the direction only decides *which* on-path point, never whether the point is
+on the path.
+
+A fractional node index interpolates by **arc length**, not by segment parameter. On a
+curve the two differ, and "half way between these two points" means half the distance.
+
+### Crop
+
+Walking by segment index, not by re-locating an arc length each step: at a segment boundary
+a length lookup lands on the *previous* segment at t = 1 and makes no progress. `t` is also
+not linear in arc length, so how much of a segment remains comes from `arcLengthTo`.
+
+Where the walk finishes on the segment the end locator already resolved, its parameter is
+used directly rather than re-derived — the round-trip through `arcLengthTo → tAtLength`
+costs a Newton solve and about 2e-9 of drift, and skipping it makes `crop` agree with
+`subsegment` **exactly** within a segment.
+
+Opening a closed subpath carries `interiorSide` forward (D-B), because once a path is open
+which side was inside is no longer recoverable from the geometry.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path

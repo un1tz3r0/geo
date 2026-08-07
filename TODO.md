@@ -766,7 +766,9 @@ than reordered unilaterally.
       `filletPath`/`chamferPath`, `cutPath`, the boolean engine, `transformPath`,
       `spiroToPath`, and every F15–F20 producer + tests (tag survives each op; op fields
       are not clobbered; absent `outMeta` changes nothing)
-- [ ] P2: resolve **D-A** for metadata placement, then extend `outMeta` to junctions
+- [x] P2: **D-A resolved 2026-08-06** (node indices; junction attributes ride on the
+      segment that starts at the junction) and `insertPointAt`'s `outAttrs` follows it.
+      Original wording: resolve **D-A** for metadata placement, then extend `outMeta` to junctions
       created or altered by an operation, under the chosen convention
 - [~] P3: **D-B resolved in F22 U3** (a `side`-typed attribute, with `interiorSideOf`
       deriving it from orientation for closed subpaths and `offsetPath {outward}` as the
@@ -785,18 +787,18 @@ than reordered unilaterally.
       `interiorSide` specifically — the latter must survive, which is the concrete reason
       D-B lands outside `meta` + tests
 
-## Phase 19 — F18 vertex insertion & crop (planned 2026-08-05)
+## Phase 19 — F18 vertex insertion & crop ✅
 New module `src/core/edit.js`. Items **Q1–Q5**.
-- [ ] Q1: **locators** — one resolver turning any of the user's addressing modes into a
+- [x] Q1: **locators** — one resolver turning any of the user's addressing modes into a
       concrete `{subpathIndex, segIndex, t}`: absolute arc length forward/backward from an
       existing node, node index, *fractional* node index (the proportional position
       between adjacent nodes), and normalized path position. Reuses F14's `pointAtLength`
       + tests (each mode agrees with the others where they overlap)
-- [ ] Q2: `insertPointAt(path, locator, opts)` — **one** function, always shape-preserving:
+- [x] Q2: `insertPointAt(path, locator, opts)` — **one** function, always shape-preserving:
       split the owning segment at `t` (kernel `splitAt`), adding a junction without moving
       the curve + tests (geometry unchanged to EPS, node count +1, meta carried per
       `splitAt`)
-- [ ] Q3: the remaining Q1 locator modes, which differ only in *how they choose the
+- [x] Q3: the remaining Q1 locator modes, which differ only in *how they choose the
       on-path point* — not in whether it is on-path (corrected 2026-08-05, per user; an
       earlier draft wrongly split these into a second shape-*changing* function).
       `{toward: <point|locator>}` picks the direction along the path from the reference
@@ -804,13 +806,13 @@ New module `src/core/edit.js`. Items **Q1–Q5**.
       (or `interiorSide` on an open one — see D-B); distance is either absolute arc length
       or `{proportionalTo: [a, b], factor}`, a fraction of the distance between two named
       points + tests
-- [ ] Q4: `crop(path, from, to, opts)` — the clip. `from`/`to` are Q1 locators, so
+- [x] Q4: `crop(path, from, to, opts)` — the clip. `from`/`to` are Q1 locators, so
       distance-along-path, node index and fractional node index all work, as does
       `{normalized:true}`. Closed subpaths crop to an open subpath (setting `interiorSide`
       per D-B); `wrap` allows a crop that spans the seam; out-of-range clamps like
       `pointAtLength` + tests (round-trip against `subsegment`, seam-spanning crop, whole
       path is identity)
-- [ ] Q5: index exports; corpus `edit.json`; REFERENCE / DESIGN / CHANGELOG
+- [x] Q5: index exports; corpus `edit.json`; REFERENCE / DESIGN / CHANGELOG
 
 ## Phase 20 — F19 path-along-path & markers (planned 2026-08-05)
 New module `src/warp/`. Items **R1–R6**.
@@ -881,6 +883,10 @@ Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
 Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89 glyphs.
 Phase 17 (F13 bounding volumes & shape search) complete incl. the demo — 987 tests
 passing.
+Phase 19 (F18 locators, insertion, crop) complete — 1037 tests passing. **D-A resolved**:
+node-index addressing over the current segment model; junction attributes ride on the
+segment that starts at the junction. That also closes Phase 18's P2, so Phase 18 is now
+fully subsumed.
 The axis-sensitivity sweep caught three defects a visual check would have passed:
 `sSpine` ignored its `sharpness` argument, `a` computed its waist and discarded it, and
 `Z` claimed a `terminalCut` sensitivity it does not have.
