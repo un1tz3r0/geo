@@ -6,6 +6,34 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.21.0 — 2026-08-07
+
+### Added
+- **Phase 21 — F20 path cleanup** (`src/core/clean.js`), items S1–S5.
+  - `mergeByDistance` — welds nodes within a tolerance, with a `scope` ladder
+    (`'connected'` → `'subpath'` → `'path'`) of increasing topological reach and a
+    `normalDot` window that stops a hairpin fold-back welding shut. It deliberately does
+    not weld non-adjacent interior nodes: that is self-contact, and `simplify` is what
+    resolves it correctly.
+  - `dissolveDegenerate` — sub-tolerance segments, empty subpaths, duplicate points, with
+    an optional `join` that rejoins coincident subpath ends.
+  - `adjustResolution` — **one knob, lossless at both ends**. At 1, only provably redundant
+    subdivision goes (collinear runs, co-circular arc runs — the exact inverse of
+    subdivision); at 0, smooth runs are refitted through F5's `fitCubicChain` to as few
+    cubics as the deviation budget allows. In between, `resolution` scales the budget, so
+    the top of the range is lossless by construction.
+  - `cleanPath` — dissolve → merge → resolution, in that order because it matters.
+  - Corpus `clean.json` (18 cases). 1078 tests passing.
+
+### Fixed
+- Two threshold errors in the new cleanup, both found by testing rather than by reading:
+  the corner threshold used `EPS_ANGLE` (1e-9) when it needed a *design* angle — a
+  flattened curve's junctions turn by several degrees, so every junction counted as a
+  corner and refitting silently did nothing (44 segments in, 43 out). And collinearity was
+  tested as an angle rather than a deviation, which made `cleanPath` self-defeating: its
+  own weld moved a point by less than its tolerance, and that perturbation then blocked the
+  collinear merge the weld had just made possible.
+
 ## 0.19.0 — 2026-08-06
 
 ### Added

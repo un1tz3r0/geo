@@ -1073,6 +1073,43 @@ costs a Newton solve and about 2e-9 of drift, and skipping it makes `crop` agree
 Opening a closed subpath carries `interiorSide` forward (D-B), because once a path is open
 which side was inside is no longer recoverable from the geometry.
 
+## Path cleanup (Phase 21, F20)
+
+`src/core/clean.js`.
+
+### One knob, lossless at both ends
+
+`resolution` is a single axis rather than two switches because both of its extremes are
+lossless: at 1 only provably redundant subdivision is removed (collinear runs, co-circular
+runs — the exact inverse of subdivision), and at 0 the deviation budget is spent in full.
+Between them it scales the budget: `effective = tolerance × (1 − resolution)`. At 1 that is
+zero, which is *why* the top of the range is lossless by construction and not by a lucky
+threshold.
+
+### Two threshold mistakes worth remembering
+
+**A corner threshold is not a numeric epsilon.** Refitting must never round off a designed
+corner, so smooth runs are split at corners — and the first version used `EPS_ANGLE`
+(1e-9). Flattening a cubic to 0.02 produces junctions turning by up to ~0.12 rad, so every
+junction classified as a corner, every run was one segment long, and the refit silently did
+nothing (44 segments in, 43 out). `CORNER_ANGLE` is 20°, which separates the two
+populations.
+
+**A collinearity test measures a deviation, not an angle.** The same angle is a different
+geometric error at every length, and a caller's tolerance is a distance. The angle version
+also produced a self-defeating cleanup: `cleanPath` welds first, which moves a point by up
+to its tolerance, and that perturbation then made an exactly-collinear run non-collinear to
+the angle test — so cleanup was blocked by its own rounding. `cleanPath` now passes its
+tolerance through as `collinearTolerance`, because it knows how far it just moved things.
+
+### What welding will not do
+
+`mergeByDistance` welds adjacent nodes and, at wider scopes, subpath endpoints. It does not
+weld two non-adjacent interior nodes that happen to be close. That would create a
+self-touching subpath whose interior is ambiguous, and the operation that resolves such
+contact correctly is F6's `simplify`. Producing it silently here would hand the caller
+geometry that later operations disagree about.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path

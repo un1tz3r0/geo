@@ -1,0 +1,21 @@
+[
+  { "id": "merge-collapses-a-hairline", "op": "clean.mergeD", "input": "M0 0 L10 0 L10.0001 0.0001 L10 10", "args": { "tolerance": 0.01 }, "expected": "M 0 0 L 10.00005 0.00005 L 10 10", "tol": 0 },
+  { "id": "merge-leaves-clean-geometry-alone", "op": "clean.mergeD", "input": "M0 0 L10 0 L10 10 L0 10 Z", "args": { "tolerance": 0.01 }, "expected": "M 0 0 L 10 0 L 10 10 L 0 10 Z", "tol": 0 },
+  { "id": "merge-connected-never-joins-subpaths", "op": "clean.subpathCount", "input": "M0 0 L10 0 M10.001 0 L10 10", "args": { "op": "merge", "tolerance": 0.01, "scope": "connected" }, "expected": 2, "tol": 0 },
+  { "id": "merge-path-scope-joins-subpaths", "op": "clean.subpathCount", "input": "M0 0 L10 0 M10.001 0 L10 10", "args": { "op": "merge", "tolerance": 0.01, "scope": "path" }, "expected": 1, "tol": 0 },
+  { "id": "merge-subpath-scope-closes-a-loop", "op": "clean.closed", "input": "M0 0 L10 0 L10 10 L0 10 L0 0.001", "args": { "op": "merge", "tolerance": 0.01, "scope": "subpath" }, "expected": true, "tol": 0 },
+  { "id": "dissolve-drops-a-duplicate-point", "op": "clean.dissolveD", "input": "M0 0 L10 0 L10 0 L10 10", "args": { "tolerance": 0.000001 }, "expected": "M 0 0 L 10 0 L 10 10", "tol": 0 },
+  { "id": "dissolve-join-rejoins-subpaths", "op": "clean.subpathCount", "input": "M0 0 L10 0 M10 0 L10 10", "args": { "op": "dissolve", "tolerance": 0.000001, "join": true }, "expected": 1, "tol": 0 },
+  { "id": "resolution-1-merges-a-collinear-run", "op": "clean.resolutionD", "input": "M0 0 L2 0 L5 0 L10 0 L10 5", "args": { "resolution": 1 }, "expected": "M 0 0 L 10 0 L 10 5", "tol": 0 },
+  { "id": "resolution-1-is-lossless-on-length", "op": "clean.resolutionLength", "input": "M0 0 L2 0 L5 0 L10 0 L10 5", "args": { "resolution": 1 }, "expected": 15, "tol": 1e-9 },
+  { "id": "resolution-1-preserves-a-circle-area", "op": "clean.resolutionArea", "input": "M0 5 A5 5 0 0 1 10 5 A5 5 0 0 1 0 5 Z", "args": { "resolution": 1 }, "expected": 78.53981633974483, "tol": 1e-6 },
+  { "id": "resolution-1-keeps-opposite-sweeps-apart", "op": "clean.resolutionSegments", "input": "M0 0 A5 5 0 0 1 10 0 A5 5 0 0 0 20 0", "args": { "resolution": 1 }, "expected": 2, "tol": 0 },
+  { "id": "resolution-1-leaves-a-square-alone", "op": "clean.resolutionD", "input": "M0 0 L10 0 L10 10 L0 10 Z", "args": { "resolution": 1 }, "expected": "M 0 0 L 10 0 L 10 10 L 0 10 Z", "tol": 0 },
+  { "id": "resolution-0-refits-a-flattened-cubic", "op": "clean.flattenRefitSegments", "input": "M0 0 C10 20 30 -10 40 10", "args": { "flatten": 0.02, "resolution": 0, "tolerance": 0.2 }, "expected": 2, "tol": 0 },
+  { "id": "resolution-0-refit-stays-within-tolerance", "op": "clean.refitWithinBudget", "input": "M0 0 C10 20 30 -10 40 10", "args": { "flatten": 0.02, "resolution": 0, "tolerance": 0.2 }, "expected": true, "tol": 0 },
+  { "id": "resolution-0-refit-holds-a-tight-budget", "op": "clean.refitWithinBudget", "input": "M0 0 C10 20 30 -10 40 10", "args": { "flatten": 0.02, "resolution": 0, "tolerance": 0.05 }, "expected": true, "tol": 0 },
+  { "id": "refit-never-rounds-a-corner", "op": "clean.flattenRefitD", "input": "M0 0 L10 0 L10 10 L0 10 Z", "args": { "flatten": 0.01, "resolution": 0, "tolerance": 0.5 }, "expected": "M 0 0 L 10 0 L 10 10 L 0 10 Z", "tol": 0 },
+  { "id": "clean-composes-the-stages", "op": "clean.cleanD", "input": "M0 0 L5 0 L10 0 L10 0.000001 L10 10 L10 10 L0 10 Z", "args": { "tolerance": 0.001 }, "expected": "M 0 0 L 10 0 L 10 10 L 0 10 Z", "tol": 0 },
+  { "id": "clean-is-a-no-op-on-clean-geometry", "op": "clean.cleanD", "input": "M0 0 L10 0 L10 10 L0 10 Z", "args": {}, "expected": "M 0 0 L 10 0 L 10 10 L 0 10 Z", "tol": 0 },
+  { "id": "clean-handles-empty-input", "op": "clean.subpathCount", "input": "", "args": { "op": "clean" }, "expected": 0, "tol": 0 }
+]

@@ -488,6 +488,42 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Path cleanup (F20)
+
+- `mergeByDistance(path, tolerance, {scope, normalDot, outAttrs}) → Path` — weld nodes
+  within `tolerance`. `scope` is a ladder of topological reach: `'connected'` (default,
+  adjacent nodes only — collapses short segments, no topology change), `'subpath'` (also
+  closes an open subpath whose ends meet), `'path'` (also joins two subpaths whose ends
+  meet). `normalDot: [lo, hi]` restricts welding to node pairs whose junction normals agree
+  in that window, so a hairpin fold-back is not welded shut by `[0, 1]`.
+  It deliberately does **not** weld non-adjacent interior nodes: that creates self-contact
+  whose interior is ambiguous, and `simplify` (F6) is the operation that resolves it.
+- `dissolveDegenerate(path, {tolerance, join, normalDot, outAttrs}) → Path` — drops segments
+  shorter than `tolerance`, empty subpaths and duplicate consecutive points. `join: true`
+  rejoins subpaths whose endpoints coincide.
+- `adjustResolution(path, {resolution, tolerance, collinearTolerance, angleTolerance,
+  outAttrs}) → Path` — **one knob, lossless at both ends**.
+  - `resolution: 1` — preserve every feature. Only provably redundant subdivision goes:
+    collinear line runs collapse to one line, arc runs sharing a centre and radii collapse
+    to one arc (the exact inverse of subdivision).
+  - `resolution: 0` — no density requirement: also dissolves sub-tolerance segments and
+    refits smooth runs to as few cubics as the budget allows, through F5's `fitCubicChain`.
+  - In between, `resolution` scales the deviation budget spent:
+    `effective = tolerance × (1 − resolution)`. At 1 that is zero, which is *why* the top of
+    the range is lossless by construction.
+  - `angleTolerance` (`CORNER_ANGLE`, 20°) is the turn above which a junction is a designed
+    **corner** and is never refitted across. It is a design threshold, not a numeric
+    epsilon — a flattened curve's junctions turn by several degrees.
+  - `collinearTolerance` (default `EPS`) is how far merging a run may move the curve,
+    measured as a **deviation**, not an angle: the same angle is a different error at every
+    length, and a caller's tolerance is a distance.
+- `cleanPath(path, opts) → Path` — the three in the order that makes them compose:
+  **dissolve → merge → resolution**. Dissolving first removes hairlines that would weld
+  neighbours to the wrong place; merging next fixes near-duplicate nodes that would block a
+  run from being recognised; retargeting last works on clean geometry. It passes its own
+  tolerance through as `collinearTolerance`, since welding has already moved points by that
+  much and would otherwise block the merge it just enabled.
+
 ## Path editing — locators, insertion, crop (F18)
 
 Junctions are addressed by **node index**, not by a vertex type (decision D-A): a closed

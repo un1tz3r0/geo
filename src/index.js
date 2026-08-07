@@ -186,6 +186,15 @@ export { fillBetween, areaBetween } from './core/between.js';
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';
 
+// --- path cleanup (F20) ---
+export {
+  mergeByDistance,
+  dissolveDegenerate,
+  adjustResolution,
+  cleanPath,
+  CORNER_ANGLE,
+} from './core/clean.js';
+
 // --- path editing: locators, insertion, crop (F18) ---
 export {
   resolveLocator,

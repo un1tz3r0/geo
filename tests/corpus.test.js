@@ -49,10 +49,48 @@ import {
 } from '../src/core/fit.js';
 import { searchShape } from '../src/core/search.js';
 import { resolveLocator, insertPointAt, crop, nodeCount } from '../src/core/edit.js';
+import { mergeByDistance, dissolveDegenerate, adjustResolution, cleanPath } from '../src/core/clean.js';
+import { linearizePath } from '../src/core/linearize.js';
+import { nearestPoint, pointAt as segPointAt } from '../src/core/segment.js';
 import { transformPath, composeAll, translation, rotation, scaling } from '../src/core/affine.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
+
+// How far a refit strayed from the curve it replaced.
+function refitDeviation(input, args) {
+  const want = parsePath(input);
+  const got = adjustResolution(linearizePath(want, args.flatten), args);
+  let worst = 0;
+  for (const sp of got.subpaths) {
+    for (const seg of sp.segments) {
+      for (let k = 0; k <= 12; k++) {
+        const q = segPointAt(seg, k / 12);
+        let best = Infinity;
+        for (const wsp of want.subpaths) {
+          for (const wseg of wsp.segments) best = Math.min(best, nearestPoint(wseg, q).dist);
+        }
+        worst = Math.max(worst, best);
+      }
+    }
+  }
+  return worst;
+}
+
+const countSegments = (p) => p.subpaths.reduce((n, sp) => n + sp.segments.length, 0);
+
+// One dispatcher for the cleanup ops that share a result shape.
+function cleanOp(input, args) {
+  const p = parsePath(input);
+  switch (args.op) {
+    case 'merge':
+      return mergeByDistance(p, args.tolerance, args);
+    case 'dissolve':
+      return dissolveDegenerate(p, args);
+    default:
+      return cleanPath(p, args);
+  }
+}
 
 // Corpus shape constructions, dispatched by name so a case reads as data.
 function shapeFrom(name, args = {}) {
@@ -129,6 +167,26 @@ const OPS = {
   // F18. Locators are pinned by the point they resolve to — the observable a caller
   // actually uses — and crop by its serialized `d`, which catches a wrong span, a wrong
   // direction and a lost segment in one value.
+  // F20. Cleanup is pinned by its serialized `d` wherever the answer is exact, and by
+  // segment counts and deviation where it is a budgeted approximation.
+  'clean.mergeD': (input, args) =>
+    serializePath(mergeByDistance(parsePath(input), args.tolerance, args)),
+  'clean.dissolveD': (input, args) => serializePath(dissolveDegenerate(parsePath(input), args)),
+  'clean.resolutionD': (input, args) => serializePath(adjustResolution(parsePath(input), args)),
+  'clean.resolutionLength': (input, args) => pathLengthOf(adjustResolution(parsePath(input), args)),
+  'clean.resolutionArea': (input, args) => Math.abs(pathArea(adjustResolution(parsePath(input), args))),
+  'clean.resolutionSegments': (input, args) => countSegments(adjustResolution(parsePath(input), args)),
+  'clean.cleanD': (input, args) => serializePath(cleanPath(parsePath(input), args)),
+  'clean.flattenRefitSegments': (input, args) =>
+    countSegments(adjustResolution(linearizePath(parsePath(input), args.flatten), args)),
+  'clean.flattenRefitD': (input, args) =>
+    serializePath(adjustResolution(linearizePath(parsePath(input), args.flatten), args)),
+  // The contract is "the refit stays inside the budget", not a particular deviation:
+  // pinning the exact number would fire on any legitimate improvement to the fitter.
+  'clean.refitWithinBudget': (input, args) => refitDeviation(input, args) <= args.tolerance,
+  'clean.flattenRefitDeviation': (input, args) => refitDeviation(input, args),
+  'clean.subpathCount': (input, args) => cleanOp(input, args).subpaths.length,
+  'clean.closed': (input, args) => cleanOp(input, args).subpaths[0].closed,
   'edit.locate': (input, args) => resolveLocator(parsePath(input), args.locator).point,
   'edit.nodeCount': (input) => nodeCount(parsePath(input).subpaths[0]),
   'edit.insertD': (input, args) => serializePath(insertPointAt(parsePath(input), args.locator)),

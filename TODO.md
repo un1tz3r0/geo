@@ -840,16 +840,16 @@ New module `src/warp/`. Items **R1–R6**.
 - [ ] R6: index exports + layering test (`warp/` imports `core/` only); corpus
       `warp.json`; demo `examples/path-along-path.html`; REFERENCE / DESIGN / CHANGELOG
 
-## Phase 21 — F20 path cleanup & resolution (planned 2026-08-05)
+## Phase 21 — F20 path cleanup & resolution ✅
 New module `src/core/clean.js`. Items **S1–S5**.
-- [ ] S1: `mergeByDistance(path, tolerance, opts)` — weld nodes within `tolerance`.
+- [x] S1: `mergeByDistance(path, tolerance, opts)` — weld nodes within `tolerance`.
       `scope:'subpath' | 'connected' | 'path'` limits which nodes may merge, and
       `normalDot:[lo, hi]` restricts merging to node pairs whose normals agree within a
       range, so a fold-back is not welded to its own neighbour + tests
-- [ ] S2: `dissolveDegenerate(path, opts)` — drop near-zero-length segments, empty
+- [x] S2: `dissolveDegenerate(path, opts)` — drop near-zero-length segments, empty
       subpaths, and duplicate consecutive points; optionally rejoin subpaths whose
       endpoints are coincident within tolerance (same `normalDot` gate) + tests
-- [ ] S3: `adjustResolution(path, {resolution, tolerance})` — one axis, lossless at both
+- [x] S3: `adjustResolution(path, {resolution, tolerance})` — one axis, lossless at both
       ends by construction, which is what makes it coherent as a single knob:
       *maximum resolution* + ε tolerance merges every run of collinear line segments into
       one line and every run of arcs sharing a center and radii into one arc (the exact
@@ -858,9 +858,9 @@ New module `src/core/clean.js`. Items **S1–S5**.
       deviation tolerance, reusing F5's `fitCubicChain` rather than re-deriving a fitter
       + tests (a subdivided circle rebuilds as arcs; a flattened cubic re-fits within
       tolerance; both extremes are geometry-preserving to EPS)
-- [ ] S4: `cleanPath(path, opts)` — the ordered composition of S1–S3 with one options
+- [x] S4: `cleanPath(path, opts)` — the ordered composition of S1–S3 with one options
       object, since the order matters (dissolve → merge → resolution) + tests
-- [ ] S5: index exports; corpus `clean.json`; REFERENCE / DESIGN / CHANGELOG
+- [x] S5: index exports; corpus `clean.json`; REFERENCE / DESIGN / CHANGELOG
 
 ---
 _Phases 0–8 complete (F0–F6 + F9 spiro) — 328 tests passing (`npm test`).
@@ -883,7 +883,9 @@ Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
 Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89 glyphs.
 Phase 17 (F13 bounding volumes & shape search) complete incl. the demo — 987 tests
 passing.
-Phase 19 (F18 locators, insertion, crop) complete — 1037 tests passing. **D-A resolved**:
+Phase 19 (F18 locators, insertion, crop) complete — 1037 tests passing.
+Phase 20 (F19 path-along-path & markers) is the last one outstanding.
+Phase 21 (F20 path cleanup) complete — 1078 tests passing. **D-A resolved**:
 node-index addressing over the current segment model; junction attributes ride on the
 segment that starts at the junction. That also closes Phase 18's P2, so Phase 18 is now
 fully subsumed.
