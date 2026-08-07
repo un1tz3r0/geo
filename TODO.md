@@ -1,5 +1,8 @@
 # TODO — @geo/paths
 
+> **Resuming after a context flush?** Read `prompts/HANDOFF.v0.17.0.md` first — it carries
+> the session context, the open decisions, and the next steps in order.
+
 Plan: `~/.claude/plans/spicy-kindling-cerf.md` · Brief: `prompts/js-path-kernel.md`
 
 ## Phase 0 — scaffold + core value types ✅
