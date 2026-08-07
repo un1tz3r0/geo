@@ -174,3 +174,75 @@ test('the SVG document demo declares an import map for the browser host', () => 
   assert.match(html, /<script type="importmap">/);
   assert.match(html, /"#svg-host":\s*"\.\.\/src\/svg\/host-browser\.js"/);
 });
+
+// --- the bounding-volumes demo's samples ----------------------------------------------
+
+test('every shape in examples/fit.html fits with every volume', async () => {
+  const G = await import('../src/index.js');
+  const html = readFileSync(join(here, '..', 'examples', 'fit.html'), 'utf8');
+  const shapes = [...html.matchAll(/^ {4}'?([\w -]+)'?: '(M[^']+)',$/gm)];
+  assert.ok(shapes.length >= 6, `expected the demo's shapes, found ${shapes.length}`);
+
+  for (const [, name, d] of shapes) {
+    const p = G.parsePath(d);
+    assert.deepEqual(G.validatePath(p), [], `${name} is ill-formed`);
+    const opts = { tolerance: 0.01 };
+    assert.ok(G.convexHull(p, opts).subpaths.length > 0, `${name}: no hull`);
+    assert.ok(G.boundingCircle(p, opts).radius > 0, `${name}: no circle`);
+    assert.ok(G.boundingRect(p, opts).area > 0, `${name}: no rect`);
+    assert.ok(G.boundingSquare(p, opts).size > 0, `${name}: no square`);
+    assert.ok(G.boundingRoundRect(p, { ...opts, radius: 10 }).area > 0, `${name}: no round rect`);
+    assert.ok(G.boundingTrapezoid(p, opts).area > 0, `${name}: no trapezoid`);
+    const e = G.boundingEllipse(p, { hullTolerance: 0.01 });
+    assert.ok(e.converged, `${name}: ellipse did not converge (${e.iterations}, ${e.reason})`);
+    // Every rendered volume must be a well-formed path — that is what the demo draws.
+    for (const [label, pth] of [
+      ['circle', G.circlePath(G.boundingCircle(p, opts))],
+      ['rect', G.rectPath(G.boundingRect(p, opts))],
+      ['ellipse', G.ellipsePath(e)],
+      ['roundRect', G.roundRectPath(G.boundingRoundRect(p, { ...opts, radius: 10 }))],
+      ['trapezoid', G.trapezoidPath(G.boundingTrapezoid(p, opts))],
+    ]) {
+      assert.deepEqual(G.validatePath(pth), [], `${name}: ${label} path is ill-formed`);
+    }
+  }
+});
+
+test("the fit demo's search scene hides exactly the placements it claims", async () => {
+  // The demo asserts in its readout that N of 4 placements are found, and that the
+  // near-miss stays out until the deviation gate is opened. Both are checked here so a
+  // tweak to the scene cannot quietly make the demo lie.
+  const G = await import('../src/index.js');
+  const tpl = G.parsePath('M0 0 L30 0 L30 10 L10 10 L10 30 L0 30 Z');
+  const placements = [
+    { tx: 10, ty: 10, angle: 0, scale: 1 },
+    { tx: 150, ty: 30, angle: 0.9, scale: 1.4 },
+    { tx: 60, ty: 120, angle: -0.5, scale: 0.7 },
+    { tx: 210, ty: 130, angle: 0.3, scale: 1, mirror: true },
+  ];
+  const subpaths = [];
+  for (const pl of placements) {
+    const m = G.composeAll([
+      G.translation(pl.tx, pl.ty),
+      G.rotation(pl.angle),
+      G.scaling((pl.mirror ? -1 : 1) * pl.scale, pl.scale),
+    ]);
+    subpaths.push(...G.transformPath(tpl, m).subpaths);
+  }
+  subpaths.push(...G.parsePath('M150 190 L186 190 L186 210 L170 210 L170 226 L150 226 Z').subpaths);
+  const target = { subpaths, fillRule: 'nonzero' };
+
+  const plain = G.searchShape(target, tpl, { scaleRange: [0.5, 2], maxDeviation: 0.05 });
+  assert.equal(plain.matches.length, 3, 'the three upright placements, and not the near-miss');
+  assert.ok(plain.matches.every((m) => !m.similarity.mirror));
+
+  const mirrored = G.searchShape(target, tpl, { mirror: true, scaleRange: [0.5, 2], maxDeviation: 0.05 });
+  assert.equal(mirrored.matches.length, 4);
+  assert.equal(mirrored.matches.filter((m) => m.similarity.mirror).length, 1);
+
+  // The near-miss is admitted only once the gate is opened past ~0.22, which is inside the
+  // demo's slider range — otherwise that claim in the demo would be undemonstrable.
+  const near = { subpaths: G.parsePath('M150 190 L186 190 L186 210 L170 210 L170 226 L150 226 Z').subpaths, fillRule: 'nonzero' };
+  assert.equal(G.searchShape(near, tpl, { scaleRange: [0.5, 2], maxDeviation: 0.2 }).matches.length, 0);
+  assert.ok(G.searchShape(near, tpl, { scaleRange: [0.5, 2], maxDeviation: 0.3 }).matches.length > 0);
+});

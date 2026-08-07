@@ -879,8 +879,8 @@ Revisit when vertex-domain attributes or per-junction continuity constraints bec
 load-bearing; deferring is cheap because the corpus is model-independent.
 Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
 Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89 glyphs.
-Phase 17 (F13 bounding volumes & shape search) complete — 985 tests passing. The
-`examples/fit.html` demo is the one deferred item; everything else in L1–L7 is done.
+Phase 17 (F13 bounding volumes & shape search) complete incl. the demo — 987 tests
+passing.
 The axis-sensitivity sweep caught three defects a visual check would have passed:
 `sSpine` ignored its `sharpness` argument, `a` computed its waist and discarded it, and
 `Z` claimed a `terminalCut` sensitivity it does not have.

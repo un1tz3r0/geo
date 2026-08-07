@@ -28,7 +28,11 @@ are not retro-labelled, because those releases never happened.
     report one find as four.
   - `fitWithin` — largest placement under a similarity, honouring `rotate:false` and a
     fixed `scale`.
-  - Corpus `fit.json` (22 cases). 985 tests passing.
+  - Corpus `fit.json` (22 cases), and demo `examples/fit.html` — every fitter over one
+    shape, the motif search with a mirrored placement and a near-miss that the deviation
+    gate rejects until you open it, and `fitWithin` with rotation on and off. Its shapes
+    and its search scene are both validated by tests, so a tweak cannot quietly make the
+    demo lie. 987 tests passing.
 
 ### Fixed
 - Two order-of-magnitude performance bugs found while testing F13, both the same mistake:
