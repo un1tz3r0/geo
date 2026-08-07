@@ -6,6 +6,23 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.22.1 — 2026-08-07
+
+**Every phase in the plan is now complete.**
+
+### Closed
+- **Phase 18 P3** — the last outstanding item. No source change was needed: `crop` already
+  carried `interiorSide` forward when it opens a closed subpath, and `offsetPath {outward}`
+  already consumed it. What was missing was the acceptance test that the two actually meet
+  — *a cropped ring offsets outward on the same side the ring did* — now checked for both
+  orientations, since a CW and a CCW ring have opposite left-normals and only the carried
+  side tells them apart once open.
+- Documented why the other producers named in P3 deliberately do **not** set it: `cutPath`
+  preserves closure so the side stays derivable, `fillBetween` produces closed regions, and
+  `unstroke`'s centerlines run through the middle of the filled band — the fill is on both
+  sides, so there is no interior side to record. An absent tag reads as "unknown", which is
+  the truth.
+
 ## 0.22.0 — 2026-08-07
 
 **On the version number.** Versions have tracked the last completed phase. Phases 20 and 21

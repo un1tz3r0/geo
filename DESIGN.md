@@ -1174,6 +1174,25 @@ would be visibly sheared. Orientation reuses `nodeNormals`' bisector — includi
 fallback — so a marker and the normal at the same node never disagree about which way the
 path was going.
 
+## Where the interior side is deliberately not recorded (Phase 18, P3)
+
+`interiorSide` (D-B) exists so that "outward" keeps meaning the same thing after an
+operation destroys closure. A closed subpath never stores it — the geometry is the ground
+truth and `interiorSideOf` derives it from signed area, so a stale tag can never override
+a shape that has since been reoriented.
+
+Three operations that might have been expected to set it do not, for three different
+reasons:
+
+- **`cutPath`** preserves closure (`closed: sp.closed`), so it never destroys the thing the
+  tag exists to survive. The side stays derivable.
+- **`fillBetween`** produces closed regions, so the same applies.
+- **`unstroke`'s centerlines** are the interesting case: a centerline runs through the
+  *middle* of the filled band, so the fill lies on both sides of it. There is no interior
+  side to record, and inventing one would make `offsetPath {outward}` confidently pick a
+  direction that means nothing. An absent tag reads as "unknown", which is the truth, and
+  `outwardSign` already falls back to the raw left-normal convention when it sees one.
+
 ## Status
 
 - **Phase 0 (done):** scaffold, `Vec2`, tolerance policy, root solvers, segment/path

@@ -30,7 +30,7 @@ Plan: `~/.claude/plans/spicy-kindling-cerf.md` · Brief: `prompts/js-path-kernel
 - [x] intersect (transversal; TODO(F6) for degeneracies)
 - [x] invariant + cross-check tests; extend JSON corpus
 
-## Phase 3 — F4 part 1: supersample rasterizer
+## Phase 3 — F4 part 1: supersample rasterizer ✅
 Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
 - [x] tolerance.js: FLATNESS_RASTER; path.js: pathBoundingBox
 - [x] core/winding.js: windingAt/containsPoint (exact, y-monotone + closed-form roots) + tests
@@ -41,7 +41,7 @@ Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
 - [x] index.js exports; smoke test: raster imports core only
 - [x] tests (invariants, area sums, fill rules) + corpus raster.json seed; CHANGELOG note
 
-## Phase 4 — F2 + F3
+## Phase 4 — F2 + F3 ✅
 - [x] segment.js: tAtLength (Newton/bisection inverse arc length) + tests
 - [x] core/nearest.js: nearestPointToPath (bbox pruning, side w/ corner bisector) + tests
 - [x] core/sample.js: samplePath (count|spacing, arc length) + nodeNormals + tests
@@ -49,7 +49,7 @@ Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
 - [x] path.js: closingChord — implicit `Z` chord included in boundary walks (found
       during testing: sampling/nearest previously missed a closed square's fourth edge)
 
-## Phase 5 — F4 part 2: analytic + hybrid
+## Phase 5 — F4 part 2: analytic + hybrid ✅
 - [x] raster/analytic.js: signed-area accumulation (font-rs/FreeType refs in comments)
 - [x] raster/hybrid.js: exact-x intervals × ySamples
 - [x] rasterize default mode → 'analytic' (CHANGELOG)
@@ -57,7 +57,7 @@ Plan: `~/.claude/plans/snazzy-wondering-sparrow.md`
 - [x] corpus analytic/hybrid cases; DESIGN.md raster section (coverage semantics,
       accumulation math, fill-rule mapping + evenodd caveat)
 
-## Phase 6 — F5 offset / stroke-to-path
+## Phase 6 — F5 offset / stroke-to-path ✅
 Plan: `~/.claude/plans/mossy-puzzling-cookie.md`
 - [x] kernel: `derivative2At` + `curvatureAt` (all types), `reverseSegment`/`reverseSubpath` + tests
 - [x] offset.js part 1: `offsetSegment` — exact line/circular-arc, subdivide-and-fit
@@ -68,7 +68,7 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md`
       closed→annulus pair) + tests (rect exactness, raster area, miterLimit fallback)
 - [x] index.js exports + smoke test; corpus offset.json; DESIGN/REFERENCE/CHANGELOG
 
-## Phase 7 — F6 boolean ops / cut
+## Phase 7 — F6 boolean ops / cut ✅
 Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per user)
 - [x] A1: intersections.js closed-form pairs (line/line+overlap, line/quad, line/cubic,
       line/arc, circle/circle+overlap) + tests
@@ -97,7 +97,7 @@ Plan: `~/.claude/plans/mossy-puzzling-cookie.md` (engine: classify+rechain, per 
   - [x] D4: acceptance (`simplify(stroke(...))` raster-area + connector removal on
         Phase 6 elbow/square) + index export/smoke + corpus + docs
 
-## Phase 8 — F9 spiro ↔ SVG (moved ahead of F7/F8 per user, 2026-07-20)
+## Phase 8 — F9 spiro ↔ SVG (moved ahead of F7/F8 per user, 2026-07-20) ✅
 Reference: libspiro `spiro.c` (GPLv3 — algorithm reference only, clean implementation;
 math from Levien's thesis). Behavior should match FontForge; round-trips are
 tolerance-based, never exact — tests assert shape deviation within chosen tolerances.
@@ -328,7 +328,7 @@ degenerate geometry rather than guess at it.
   must accept a fixed target radius, since removing a stroke's round joins is exactly
   "unfillet at radius w/2".
 
-## Phase 12 — F11 centerline recovery ("unstroke")
+## Phase 12 — F11 centerline recovery ("unstroke") ✅
 Plan: this session (2026-07-21). Recover the original centerline path **and** stroke
 width from a stroked outline — the inverse of `stroke`. Constant width per stroke, with
 `widthRange` bracketing the search; arbitrary artwork accepted (segmented into
@@ -753,7 +753,7 @@ geometry must not live in a channel documented as droppable — the boolean engi
 genuinely unrecoverable once the path is open (winding tells you nothing about an open
 curve), so it does have to be carried; it just needs a load-bearing home.
 
-## Phase 18 — F17 output metadata & orientation provenance (planned 2026-08-05)
+## Phase 18 — F17 output metadata & orientation provenance ✅
 Cross-cutting: no new module, a convention threaded through existing operations. Items
 **P1–P4**. **Sequencing note:** this is cheaper *before* Phases 16–17 than after, since
 their new code would otherwise need retrofitting — flagged for the user's call rather
@@ -770,10 +770,16 @@ than reordered unilaterally.
       segment that starts at the junction) and `insertPointAt`'s `outAttrs` follows it.
       Original wording: resolve **D-A** for metadata placement, then extend `outMeta` to junctions
       created or altered by an operation, under the chosen convention
-- [~] P3: **D-B resolved in F22 U3** (a `side`-typed attribute, with `interiorSideOf`
+- [x] P3: **D-B resolved in F22 U3** (a `side`-typed attribute, with `interiorSideOf`
       deriving it from orientation for closed subpaths and `offsetPath {outward}` as the
-      consumer). What remains here is setting it at the remaining producers as they gain
-      the ability to open a closed path — `crop` (F18) especially. Original wording:
+      consumer). Closed 2026-08-07: `crop` carries the tag and `offsetPath {outward}`
+      consumes it, and the end-to-end claim — *a cropped ring offsets outward on the same
+      side the ring did* — is now tested for both orientations. The other producers named
+      in the original wording turned out not to need it: `cutPath` preserves closure
+      (`closed: sp.closed`), so the side stays derivable from geometry, and `fillBetween`
+      produces closed regions. `unstroke`'s centerlines are **deliberately** left untagged:
+      a centerline runs through the middle of the filled band, so the fill is on *both*
+      sides and there is no interior side to record. Original wording:
       resolve **D-B**, then set `interiorSide` wherever an operation opens a closed
       path — `cutPath`, `crop` (F18), `unstroke`'s centerlines, `fillBetween` edges — and
       *consume* it in `offsetPath` (sign of a positive offset) and `normalAt`-driven
@@ -887,8 +893,7 @@ Phase 19 (F18 locators, insertion, crop) complete — 1037 tests passing.
 Phase 21 (F20 path cleanup) complete — 1078 tests passing.
 Phase 20 (F19 path-along-path & markers) complete — 1178 tests passing. Phases 20 and 21
 ran in the opposite order to their numbering: F19 needs F20's welding and refitting.
-**Only Phase 18 P3 remains** — setting `interiorSide` at the producers that open a
-closed path, `crop` especially. **D-A resolved**:
+Phase 18 P3 closed 2026-08-07. **Every phase in the plan is complete.** **D-A resolved**:
 node-index addressing over the current segment model; junction attributes ride on the
 segment that starts at the junction. That also closes Phase 18's P2, so Phase 18 is now
 fully subsumed.

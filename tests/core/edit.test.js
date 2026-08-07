@@ -13,6 +13,7 @@ import { parsePath, serializePath } from '../../src/io/svg.js';
 import { nodeNormals, pathLength, pointAtLength } from '../../src/core/sample.js';
 import { validatePath } from '../../src/core/path.js';
 import { pathArea, interiorSideOf } from '../../src/core/area.js';
+import { offsetPath } from '../../src/core/offset.js';
 import { pointAt, subsegment } from '../../src/core/segment.js';
 import { vec2 } from '../../src/core/vec2.js';
 import { attrsOf, invariant } from '../../src/core/attributes.js';
@@ -300,6 +301,37 @@ test('opening a closed subpath carries the interior side forward (D-B)', () => {
   assert.equal(interiorSideOf(cw.subpaths[0]), 'right');
   // An already-open subpath has nothing to carry.
   assert.equal(interiorSideOf(crop(OPEN(), { length: 2 }, { length: 8 }).subpaths[0]), null);
+});
+
+test('a cropped ring offsets outward on the same side the ring did (P3)', () => {
+  // The point of carrying the side: "outward" has to keep meaning the same thing after
+  // closure is lost. Both orientations are checked, because a CW and a CCW ring have
+  // opposite left-normals and only the carried side tells them apart once open.
+  const centre = vec2(5, 5);
+  const distFromCentre = (pth) => {
+    let worst = Infinity;
+    for (const sp of pth.subpaths) {
+      for (const seg of sp.segments) {
+        for (const q of [seg.p0, seg.p1]) {
+          worst = Math.min(worst, Math.hypot(q.x - centre.x, q.y - centre.y));
+        }
+      }
+    }
+    return worst;
+  };
+  for (const d of ['M0 0 L10 0 L10 10 L0 10 Z', 'M0 0 L0 10 L10 10 L10 0 Z']) {
+    const ring = parsePath(d);
+    const piece = crop(ring, { length: 1 }, { length: 9 }); // an arc of the bottom edge
+    const before = distFromCentre(piece);
+    const grown = offsetPath(piece, 2, { outward: true });
+    assert.ok(
+      distFromCentre(grown) > before,
+      `${d}: a positive outward offset must move away from the interior`,
+    );
+    // And the offset piece keeps the tag, so a second outward offset goes the same way.
+    assert.equal(interiorSideOf(grown.subpaths[0]), interiorSideOf(piece.subpaths[0]));
+    assert.ok(distFromCentre(offsetPath(grown, 2, { outward: true })) > distFromCentre(grown));
+  }
 });
 
 test('crop rejects a span across two subpaths and handles degenerate ranges', () => {
