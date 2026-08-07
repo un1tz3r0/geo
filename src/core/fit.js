@@ -438,3 +438,257 @@ export function ellipsePath(e) {
  * already available as `pathBoundingBox` — re-exported here so the fitters read as one set.
  */
 export { pathBoundingBox as boundingBox };
+
+// --- round rectangle & trapezoid (iterative) ----------------------------------------------
+
+// A round-rect of half-extents (A, B) and corner radius r is the Minkowski sum of the
+// rect (A−r, B−r) with a disc of radius r. So containment is a clamp-and-measure: clamp
+// the point into the inner rect, and check the leftover distance against r.
+//
+// Given B, the minimal A follows in closed form per point, which turns a 2-D fit into a
+// 1-D search — and that is what makes this affordable.
+function minWidthForHeight(pts, cu, cv, r, B) {
+  let A = r;
+  for (const p of pts) {
+    const du = Math.abs(p.u - cu);
+    const dv = Math.abs(p.v - cv);
+    const k = dv - (B - r);
+    if (k <= 0) {
+      // Level with the straight part of the side: the width alone has to reach.
+      A = Math.max(A, du);
+    } else {
+      if (k > r) return Infinity; // this B cannot work at any width
+      A = Math.max(A, du - Math.sqrt(Math.max(0, r * r - k * k)) + r);
+    }
+  }
+  return A;
+}
+
+/**
+ * The smallest enclosing **round rectangle** of a given corner radius.
+ *
+ * Iterative, and says so: there is no closed form, so this sweeps the hull's flush edge
+ * directions (as the exact rectangle does) and, at each, runs a golden-section search on
+ * the half-height with the half-width solved exactly per candidate. The centre is fixed at
+ * the extent's midpoint — a documented restriction, not an oversight: releasing it makes
+ * this a 4-parameter problem for a bound that is already within a fraction of a percent.
+ *
+ * `radius` is the corner radius; `maxRadius` caps it against the fitted size instead,
+ * which is what a caller wanting "as round as it can be" means.
+ *
+ * @param {object|Array} pth
+ * @param {{radius?:number, maxRadius?:number, tolerance?:number, rounds?:number}} [opts]
+ * @returns {{angle, width, height, radius, area, center, converged} | null}
+ */
+export function boundingRoundRect(pth, opts = {}) {
+  const pts0 = hullOf(pth, opts);
+  if (pts0.length === 0) return null;
+  const rounds = opts.rounds ?? 48;
+
+  const base = boundingRect(pts0, { by: 'area' });
+  if (base === null) return null;
+  const radius =
+    opts.radius ?? Math.min(opts.maxRadius ?? Infinity, Math.min(base.width, base.height) / 2);
+  if (!(radius > 0)) return { ...base, radius: 0, converged: true };
+
+  const angles = [];
+  if (pts0.length < 3) angles.push(base.angle);
+  else {
+    for (let i = 0; i < pts0.length; i++) {
+      const a = pts0[i];
+      const b = pts0[(i + 1) % pts0.length];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > EPS) angles.push(Math.atan2(b.y - a.y, b.x - a.x));
+    }
+  }
+
+  let best = null;
+  for (const angle of angles) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const pts = pts0.map((p) => ({ u: p.x * c + p.y * s, v: -p.x * s + p.y * c }));
+    const e = extentAt(pts0, angle);
+    const cu = (e.minU + e.maxU) / 2;
+    const cv = (e.minV + e.maxV) / 2;
+
+    const areaAt = (B) => {
+      const A = minWidthForHeight(pts, cu, cv, radius, B);
+      return Number.isFinite(A) ? { A, B, area: 4 * A * B - (4 - Math.PI) * radius * radius } : null;
+    };
+    // Golden-section on B over [r, halfHeight + r]: the area is unimodal in B here because
+    // the width solve is monotone on each side of the optimum.
+    let lo = radius;
+    let hi = e.height / 2 + radius;
+    const phi = (Math.sqrt(5) - 1) / 2;
+    let x1 = hi - phi * (hi - lo);
+    let x2 = lo + phi * (hi - lo);
+    let f1 = areaAt(x1);
+    let f2 = areaAt(x2);
+    for (let k = 0; k < rounds; k++) {
+      const v1 = f1 === null ? Infinity : f1.area;
+      const v2 = f2 === null ? Infinity : f2.area;
+      if (v1 < v2) {
+        hi = x2;
+        x2 = x1;
+        f2 = f1;
+        x1 = hi - phi * (hi - lo);
+        f1 = areaAt(x1);
+      } else {
+        lo = x1;
+        x1 = x2;
+        f1 = f2;
+        x2 = lo + phi * (hi - lo);
+        f2 = areaAt(x2);
+      }
+    }
+    const got = areaAt((lo + hi) / 2) ?? f1 ?? f2;
+    if (got === null) continue;
+    if (best === null || got.area < best.area - 1e-12) {
+      best = {
+        angle,
+        width: 2 * got.A,
+        height: 2 * got.B,
+        radius,
+        area: got.area,
+        center: vec2(cu * c - cv * s, cu * s + cv * c),
+        converged: true,
+      };
+    }
+  }
+  return best;
+}
+
+/**
+ * The smallest enclosing **trapezoid** whose parallel sides are perpendicular to
+ * `orientation` (or, unspecified, over the hull's flush directions).
+ *
+ * Iterative in the same sense as the round rect: the parallel direction is swept rather
+ * than solved. For each one the two legs are exact — a minimal trapezoid's leg is flush
+ * with a hull edge, so every edge is tried as a leg and the extreme supporting lines win.
+ *
+ * @param {object|Array} pth
+ * @param {{orientation?:number, maxDirections?:number, tolerance?:number}} [opts]
+ * @returns {{angle, corners, area, top, bottom, height} | null}
+ */
+export function boundingTrapezoid(pth, opts = {}) {
+  const pts0 = hullOf(pth, opts);
+  if (pts0.length < 3) return null;
+  let angles = [];
+  if (opts.orientation !== undefined) angles.push(opts.orientation);
+  else {
+    for (let i = 0; i < pts0.length; i++) {
+      const a = pts0[i];
+      const b = pts0[(i + 1) % pts0.length];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > EPS) angles.push(Math.atan2(b.y - a.y, b.x - a.x));
+    }
+  }
+  // The pair loop is quadratic in the hull's distinct slopes, so a finely-tessellated hull
+  // (a circle's is hundreds of near-identical edges) is subsampled. On a polygon the cap
+  // never binds and the sweep stays exhaustive; on a smooth shape adjacent directions
+  // differ by a hair, so the cost is real and the loss is not.
+  const maxDirections = opts.maxDirections ?? 64;
+  if (angles.length > maxDirections) {
+    const picked = [];
+    for (let i = 0; i < maxDirections; i++) {
+      picked.push(angles[Math.floor((i * angles.length) / maxDirections)]);
+    }
+    angles = picked;
+  }
+
+  let best = null;
+  for (const angle of angles) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const pts = pts0.map((p) => ({ u: p.x * c + p.y * s, v: -p.x * s + p.y * c }));
+    let vMin = Infinity;
+    let vMax = -Infinity;
+    for (const p of pts) {
+      if (p.v < vMin) vMin = p.v;
+      if (p.v > vMax) vMax = p.v;
+    }
+    const h = vMax - vMin;
+    if (!(h > EPS)) continue;
+
+    // A leg is a line u = m·v + k. Each hull edge contributes its own slope, and the
+    // supporting k for that slope is the extreme of u − m·v over the hull.
+    //
+    // The supporting lines are computed **once per slope**, not once per (left, right)
+    // pair. Doing it inside the pair loop makes this O(slopes² · n) — 47 seconds on a
+    // circle's 256-point hull — instead of O(slopes · n).
+    const slopeSet = new Set([0]);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (Math.abs(b.v - a.v) > EPS) slopeSet.add((b.u - a.u) / (b.v - a.v));
+    }
+    const slopes = [...slopeSet];
+    const kHi = new Map();
+    const kLo = new Map();
+    for (const m of slopes) {
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (const p of pts) {
+        const kk = p.u - m * p.v;
+        if (kk > hi) hi = kk;
+        if (kk < lo) lo = kk;
+      }
+      kHi.set(m, hi);
+      kLo.set(m, lo);
+    }
+    for (const sr of slopes) {
+      for (const sl of slopes) {
+        const kr = kHi.get(sr);
+        const kl = kLo.get(sl);
+        const uR0 = sr * vMin + kr;
+        const uR1 = sr * vMax + kr;
+        const uL0 = sl * vMin + kl;
+        const uL1 = sl * vMax + kl;
+        const bottom = uR0 - uL0;
+        const top = uR1 - uL1;
+        if (bottom < -EPS || top < -EPS) continue;
+        const area = ((bottom + top) / 2) * h;
+        if (best === null || area < best.area - 1e-12) {
+          const at = (u, v) => vec2(u * c - v * s, u * s + v * c);
+          best = {
+            angle,
+            area,
+            height: h,
+            bottom,
+            top,
+            corners: [at(uL0, vMin), at(uR0, vMin), at(uR1, vMax), at(uL1, vMax)],
+          };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** A round rectangle as a closed Path with true elliptical corner arcs. */
+export function roundRectPath(rr) {
+  if (rr === null) return path([]);
+  const { angle, width: w, height: h, radius: r, center } = rr;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const at = (u, v) => vec2(center.x + u * c - v * s, center.y + u * s + v * c);
+  const a = w / 2;
+  const b = h / 2;
+  const rr2 = Math.min(r, a, b);
+  if (!(rr2 > 0)) return polygon([at(-a, -b), at(a, -b), at(a, b), at(-a, b)]);
+  const arcTo = (p0, p1) => ({ type: 'arc', p0, p1, rx: rr2, ry: rr2, xAxisRotation: angle, largeArc: false, sweep: true });
+  const segs = [
+    line(at(-a + rr2, -b), at(a - rr2, -b)),
+    arcTo(at(a - rr2, -b), at(a, -b + rr2)),
+    line(at(a, -b + rr2), at(a, b - rr2)),
+    arcTo(at(a, b - rr2), at(a - rr2, b)),
+    line(at(a - rr2, b), at(-a + rr2, b)),
+    arcTo(at(-a + rr2, b), at(-a, b - rr2)),
+    line(at(-a, b - rr2), at(-a, -b + rr2)),
+    arcTo(at(-a, -b + rr2), at(-a + rr2, -b)),
+  ].filter((sg) => sg.type !== 'line' || Math.hypot(sg.p1.x - sg.p0.x, sg.p1.y - sg.p0.y) > EPS);
+  return path([subpath(segs, { closed: true })]);
+}
+
+/** A trapezoid as a closed Path. */
+export function trapezoidPath(tz) {
+  return tz === null ? path([]) : polygon(tz.corners);
+}

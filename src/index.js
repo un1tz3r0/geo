@@ -186,6 +186,23 @@ export { fillBetween, areaBetween } from './core/between.js';
 export { spiroToPath, SPIRO_TYPES } from './spiro/spiro.js';
 export { pathToSpiro } from './spiro/fit.js';
 
+// --- bounding volumes & shape search (F13) ---
+export { supportPoint, supportPointOfPath, convexHull, convexHullPoints } from './core/hull.js';
+export {
+  boundingCircle,
+  boundingRect,
+  boundingSquare,
+  boundingEllipse,
+  boundingRoundRect,
+  boundingTrapezoid,
+  rectPath,
+  circlePath,
+  ellipsePath,
+  roundRectPath,
+  trapezoidPath,
+} from './core/fit.js';
+export { searchShape, fitWithin, shapeFeatures } from './core/search.js';
+
 // --- shape & glyph generators (F12) ---
 // `Shapes` namespace (Shapes.regularPolygon, Shapes.glyph, …) plus the text entry points.
 export * as Shapes from './shapes/index.js';

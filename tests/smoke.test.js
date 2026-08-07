@@ -167,6 +167,40 @@ test('public API exposes the spiro surface (Phase 8, F9)', () => {
   assert.equal(back[0].points.length, 3);
 });
 
+test('public API exposes bounding volumes & shape search (Phase 17, F13)', () => {
+  for (const name of [
+    'supportPoint', 'convexHull', 'convexHullPoints',
+    'boundingCircle', 'boundingRect', 'boundingSquare', 'boundingEllipse',
+    'boundingRoundRect', 'boundingTrapezoid',
+    'searchShape', 'fitWithin', 'shapeFeatures',
+  ]) {
+    assert.ok(name in api, `missing export: ${name}`);
+  }
+  const { parsePath, convexHull, boundingCircle, boundingRect, searchShape, fitWithin, pathArea, validatePath } = api;
+
+  // The hull bounds the *curve*, not its control points: a circle's hull approaches πr².
+  const circle = parsePath('M0 5 A5 5 0 0 1 10 5 A5 5 0 0 1 0 5 Z');
+  const h = convexHull(circle, { tolerance: 1e-5 });
+  assert.deepEqual(validatePath(h), []);
+  assert.ok(Math.abs(Math.abs(pathArea(h)) - Math.PI * 25) < 0.01);
+
+  const c = boundingCircle(circle, { tolerance: 1e-5 });
+  assert.ok(Math.abs(c.radius - 5) < 1e-3);
+  const sq = parsePath('M0 0 L10 0 L10 10 L0 10 Z');
+  assert.ok(Math.abs(boundingRect(sq).area - 100) < 1e-9);
+
+  // Search finds a placed motif and reports the similarity that placed it.
+  const tpl = parsePath('M0 0 L3 0 L3 1 L1 1 L1 3 L0 3 Z');
+  const placed = api.transformPath(tpl, api.composeAll([api.translation(20, 5), api.rotation(0.4)]));
+  const found = searchShape({ subpaths: placed.subpaths, fillRule: 'nonzero' }, tpl, {
+    scaleRange: [0.5, 2],
+  });
+  assert.equal(found.matches.length, 1);
+  assert.ok(Math.abs(found.matches[0].similarity.angle - 0.4) < 1e-6);
+
+  assert.ok(fitWithin(sq, circle, { angleSteps: 6, gridSteps: 4 }).scale > 0);
+});
+
 test('shapes (src/shapes) imports only from core/ or its own layer', () => {
   // Walks the nested font/ directory too, resolving each specifier rather than matching a
   // fixed prefix — `../../core/` from shapes/font is as legitimate as `../core/` is from

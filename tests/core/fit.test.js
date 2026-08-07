@@ -5,6 +5,10 @@ import {
   boundingRect,
   boundingSquare,
   boundingEllipse,
+  boundingRoundRect,
+  boundingTrapezoid,
+  roundRectPath,
+  trapezoidPath,
   rectPath,
   circlePath,
   ellipsePath,
@@ -267,3 +271,106 @@ test('every volume contains the original curve, not just its hull', () => {
     }
   }
 });
+
+// --- round rectangle & trapezoid ------------------------------------------------------
+
+const inRoundRect = (rr) => (p, slack) => {
+  const c = Math.cos(-rr.angle);
+  const s = Math.sin(-rr.angle);
+  const dx = p.x - rr.center.x;
+  const dy = p.y - rr.center.y;
+  const u = dx * c - dy * s;
+  const v = dx * s + dy * c;
+  const A = rr.width / 2 - rr.radius;
+  const B = rr.height / 2 - rr.radius;
+  const cu = Math.max(-A, Math.min(A, u));
+  const cv = Math.max(-B, Math.min(B, v));
+  return Math.hypot(u - cu, v - cv) <= rr.radius + slack;
+};
+
+test('boundingRoundRect encloses at its stated radius', () => {
+  for (const [name, d] of Object.entries(SHAPES)) {
+    const p = parsePath(d);
+    const pts = convexHullPoints(p, {});
+    const rr = boundingRoundRect(p, { radius: 1 });
+    assert.equal(rr.radius, 1, name);
+    assert.ok(encloses(pts, inRoundRect(rr), 1e-6), `${name}: a hull point escaped`);
+  }
+});
+
+test('rounding the corners costs area on a sharp shape and saves it on a round one', () => {
+  // A square's corners must be reached, so a rounded box has to grow; a circle sits
+  // better in a rounded box than a sharp one. Both directions are the point.
+  const sq = parsePath(SHAPES.square);
+  assert.ok(boundingRoundRect(sq, { radius: 1 }).area > boundingRect(sq).area);
+  const ci = parsePath(SHAPES.circle);
+  assert.ok(boundingRoundRect(ci, { radius: 3 }).area < boundingRect(ci).area);
+});
+
+test('a zero radius degenerates to the exact rectangle', () => {
+  const p = parsePath(SHAPES.triangle);
+  const rr = boundingRoundRect(p, { radius: 0 });
+  assert.ok(close(rr.area, boundingRect(p).area, 1e-9));
+});
+
+test('maxRadius caps the rounding against the fitted size', () => {
+  const p = parsePath(SHAPES.square);
+  const rr = boundingRoundRect(p, { maxRadius: 100 });
+  assert.ok(rr.radius <= Math.min(rr.width, rr.height) / 2 + 1e-9, `radius ${rr.radius}`);
+  assert.ok(rr.radius > 0);
+});
+
+test('boundingTrapezoid encloses and beats the rectangle on tapered shapes', () => {
+  for (const [name, d] of Object.entries(SHAPES)) {
+    const p = parsePath(d);
+    const tz = boundingTrapezoid(p, {});
+    assert.ok(tz !== null, name);
+    const hull = convexHullPoints(p, {});
+    const poly = trapezoidPath(tz);
+    assert.deepEqual(validatePath(poly), [], name);
+    for (const q of hull) {
+      assert.ok(containsTrapezoid(tz, q, 1e-6), `${name}: a hull point escaped the trapezoid`);
+    }
+    // A trapezoid is a superset of the rectangle family, so it can never be worse.
+    assert.ok(tz.area <= boundingRect(p).area + 1e-6, `${name}: ${tz.area}`);
+  }
+});
+
+test('the minimal trapezoid of a triangle is the triangle itself', () => {
+  // A triangle is a degenerate trapezoid with a zero-length top, so the fit is exact.
+  const tri = parsePath(SHAPES.triangle);
+  const tz = boundingTrapezoid(tri, {});
+  assert.ok(close(tz.area, area(tri), 1e-6), `${tz.area} vs ${area(tri)}`);
+  assert.ok(Math.min(tz.top, tz.bottom) < 1e-6, 'one parallel side collapses');
+});
+
+test('a fixed orientation constrains the trapezoid', () => {
+  const p = parsePath(SHAPES.curvy);
+  const free = boundingTrapezoid(p, {});
+  const fixed = boundingTrapezoid(p, { orientation: 0 });
+  assert.ok(fixed !== null);
+  assert.ok(free.area <= fixed.area + 1e-9, 'the free sweep cannot be worse');
+});
+
+test('the round rect and trapezoid render to well-formed paths', () => {
+  const p = parsePath(SHAPES.curvy);
+  const rr = roundRectPath(boundingRoundRect(p, { radius: 1.5 }));
+  assert.deepEqual(validatePath(rr), []);
+  assert.ok(rr.subpaths[0].segments.some((s) => s.type === 'arc'), 'true arcs at the corners');
+  assert.deepEqual(validatePath(trapezoidPath(boundingTrapezoid(p, {}))), []);
+  assert.deepEqual(roundRectPath(null).subpaths, []);
+  assert.deepEqual(trapezoidPath(null).subpaths, []);
+});
+
+// Point-in-trapezoid by its four corners, with slack.
+function containsTrapezoid(tz, q, slack) {
+  const c = tz.corners;
+  for (let i = 0; i < 4; i++) {
+    const a = c[i];
+    const b = c[(i + 1) % 4];
+    const cross = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > 1e-12 && cross / len < -slack) return false;
+  }
+  return true;
+}

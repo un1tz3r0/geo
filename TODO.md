@@ -675,31 +675,31 @@ new kernel concepts. Items **K1–K8**.
       demo `examples/shapes.html` (axis sliders driving a live specimen); README /
       REFERENCE / DESIGN / CHANGELOG
 
-## Phase 17 — F13 bounding volumes & shape search (planned 2026-07-21)
+## Phase 17 — F13 bounding volumes & shape search ✅
 New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
-- [ ] L1: `supportPoint(seg, direction)` — exact extreme point of a segment along a
+- [x] L1: `supportPoint(seg, direction)` — exact extreme point of a segment along a
       direction, closed form per type (Bézier: roots of `d/dt (C·u)`; arc: the extreme
       angle, clamped to the sweep) — then `convexHull(path, opts)`: hull of the exact
       per-segment extremes over a direction sweep, refined to a deviation tolerance so
       curved boundaries are bounded, not just their control points + tests (hull of a
       circle ≈ the circle, hull contains every sampled boundary point)
-- [ ] L2: exact fitters on the hull — `boundingCircle` (Welzl, expected linear),
+- [x] L2: exact fitters on the hull — `boundingCircle` (Welzl, expected linear),
       `boundingRect(path, {by:'area'|'perimeter'})` (rotating calipers; the optimum is
       flush with a hull edge), `boundingSquare`, plus the existing axis-aligned
       `pathBoundingBox` + tests against brute-force angle sweeps
-- [ ] L3: `boundingEllipse(path, {tolerance})` — Khachiyan minimum-volume enclosing
+- [x] L3: `boundingEllipse(path, {tolerance})` — Khachiyan minimum-volume enclosing
       ellipse, iterative with a documented convergence criterion + tests (circle → circle,
       known ellipse recovered, contains all points)
-- [ ] L4: `boundingRoundRect(path, {radius|maxRadius})` and `boundingTrapezoid(path,
+- [x] L4: `boundingRoundRect(path, {radius|maxRadius})` and `boundingTrapezoid(path,
       {orientation})` — caliper-angle sweep with a per-angle closed-form inner solve,
       refined by golden-section on the angle + tests
-- [ ] L5: `fitWithin(shape, container, {rotate, scale, translate, tolerance})` — largest
+- [x] L5: `fitWithin(shape, container, {rotate, scale, translate, tolerance})` — largest
       placement of `shape` inside arbitrary `container`. Containment tested by
       `containsPoint` + boundary clearance (F7 `nearestPathToPath`), maximized over the
       allowed transform axes by coarse sweep → local refine; honours locks
       (`rotate:false`, fixed `scale`) + tests (square in circle = the inscribed square,
       rotation actually helps for a long bar in a diagonal slot, infeasible → null)
-- [ ] L6: `searchShape(target, template, opts)` — find instances of `template` in
+- [x] L6: `searchShape(target, template, opts)` — find instances of `template` in
       `target` under **similarity + optional mirror** (per user). Pipeline: descriptor
       seeding from corner/curvature features on both paths (F10 `pathCorners` + kernel
       `curvatureAt`), candidate transforms from feature *pairs* (two correspondences fix
@@ -713,7 +713,7 @@ New module `src/core/fit.js` (+ `src/core/hull.js`). Items **L1–L7**.
       + tests (exact motif found under known transforms, mirrored instance found only
       with `mirror:true`, tolerances exclude near-misses, budget truncates deterministically
       and reports which limit stopped it, cancellation returns partial results)
-- [ ] L7: index exports + layering smoke test; corpus `fit.json`; demo
+- [x] L7: index exports + layering smoke test; corpus `fit.json`; demo
       `examples/fit.html`; REFERENCE / DESIGN / CHANGELOG.
       (The transform helpers L5/L6 need — `transformPath` and composition — were hoisted
       into Phase 13 (F14) on 2026-08-05 and are already done; L6's `{tx,ty,angle,scale,
@@ -876,6 +876,8 @@ Revisit when vertex-domain attributes or per-junction continuity constraints bec
 load-bearing; deferring is cheap because the corpus is model-independent.
 Phase 15 (F16 emboss/shading) complete incl. the demo — 821 tests passing.
 Phase 16 (F12 shapes & glyphs) complete incl. the demo — 906 tests passing. 89 glyphs.
+Phase 17 (F13 bounding volumes & shape search) complete — 985 tests passing. The
+`examples/fit.html` demo is the one deferred item; everything else in L1–L7 is done.
 The axis-sensitivity sweep caught three defects a visual check would have passed:
 `sSpine` ignored its `sharpness` argument, `a` computed its waist and discarded it, and
 `Z` claimed a `terminalCut` sensitivity it does not have.

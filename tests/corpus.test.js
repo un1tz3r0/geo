@@ -39,6 +39,16 @@ import { parseDocument, documentPaths } from '../src/svg/document.js';
 import { dotAt, isoNormalAngles, lightVector } from '../src/shade/lighting.js';
 import { bevelBand, embossPath } from '../src/shade/emboss.js';
 import * as Shapes from '../src/shapes/index.js';
+import { supportPointOfPath, convexHull, convexHullPoints } from '../src/core/hull.js';
+import {
+  boundingCircle,
+  boundingRect,
+  boundingSquare,
+  boundingTrapezoid,
+  boundingRoundRect,
+} from '../src/core/fit.js';
+import { searchShape } from '../src/core/search.js';
+import { transformPath, composeAll, translation, rotation, scaling } from '../src/core/affine.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusDir = join(here, 'corpus');
@@ -112,6 +122,36 @@ const OPS = {
   // F12. Constructions are exact, so they are pinned as numbers: areas and advances,
   // not pictures. The glyph cases lock the *metrics* — a redraw may change a curve, but
   // an advance or a bounding box changing is a layout regression.
+  // F13. Exact fitters get exact expectations; the two iterative ones are pinned on cases
+  // where the answer is known in closed form (a triangle's minimal trapezoid is the
+  // triangle; a zero-radius round rect is the rectangle).
+  'fit.support': (input, args) => supportPointOfPath(parsePath(input), { x: args.dx, y: args.dy }).point,
+  'fit.hullArea': (input) => Math.abs(pathArea(convexHull(parsePath(input), { tolerance: 1e-6 }))),
+  'fit.hullPoints': (input) => convexHullPoints(parsePath(input), { tolerance: 1e-6 }).length,
+  'fit.circleRadius': (input) => boundingCircle(parsePath(input), { tolerance: 1e-6 }).radius,
+  'fit.rectArea': (input) => boundingRect(parsePath(input), { tolerance: 1e-6 }).area,
+  'fit.squareSize': (input) => boundingSquare(parsePath(input), { tolerance: 1e-6 }).size,
+  'fit.trapezoidArea': (input) => boundingTrapezoid(parsePath(input), { tolerance: 1e-6 }).area,
+  'fit.roundRectArea': (input, args) =>
+    boundingRoundRect(parsePath(input), { tolerance: 1e-6, radius: args.radius }).area,
+  'fit.searchCount': (input, args) => {
+    const tpl = parsePath(input);
+    const subpaths = [];
+    for (const pl of args.placements) {
+      const m = composeAll([
+        translation(pl.tx, pl.ty),
+        rotation(pl.angle ?? 0),
+        scaling((pl.mirror ? -1 : 1) * (pl.scale ?? 1), pl.scale ?? 1),
+      ]);
+      subpaths.push(...transformPath(tpl, m).subpaths);
+    }
+    const target = { subpaths, fillRule: 'nonzero' };
+    return searchShape(target, tpl, {
+      scaleRange: args.scaleRange ?? [0.4, 4],
+      mirror: args.mirror === true,
+      maxDeviation: 0.05,
+    }).matches.length;
+  },
   'shapes.area': (input, args) => Math.abs(pathArea(shapeFrom(input, args))),
   'shapes.length': (input, args) => pathLengthOf(shapeFrom(input, args)),
   'shapes.segments': (input, args) =>

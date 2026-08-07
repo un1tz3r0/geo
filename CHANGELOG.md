@@ -6,6 +6,37 @@ Versions track the last completed phase of the plan in [`TODO.md`](./TODO.md):
 `0.<phase>.0`. Entries below `0.12.0` predate the convention and are dated only — they
 are not retro-labelled, because those releases never happened.
 
+## 0.17.0 — 2026-08-06
+
+### Added
+- **Phase 17 — F13 bounding volumes & shape search** (`src/core/hull.js`,
+  `src/core/fit.js`, `src/core/search.js`), items L1–L7.
+  - `supportPoint(seg, direction)` — the **exact** extreme of a segment along a direction,
+    closed form per type. Everything else is built on it, because hulling control points
+    bounds the wrong shape.
+  - `convexHull` — adaptive, refined until no hull edge is violated by more than a
+    deviation tolerance, so a tighter tolerance provably adds points.
+  - Exact: `boundingCircle` (Welzl, seeded shuffle for reproducibility), `boundingRect`
+    (rotating calipers, `by:'area'|'perimeter'`), `boundingSquare`.
+  - Iterative and honest about it: `boundingEllipse` (Khachiyan, with `reason`
+    ∈ `tolerance | stalled | maxIterations` and separate `tolerance`/`hullTolerance`),
+    `boundingRoundRect`, `boundingTrapezoid`.
+  - `searchShape` under similarity + optional mirror, with candidates from *pairs* of
+    corner correspondences (two fix the transform exactly), a `{maxResults, maxWork,
+    onProgress}` budget that reports which limit stopped it, and non-maximum suppression
+    **on the image rather than the transform** — a square's four self-symmetries otherwise
+    report one find as four.
+  - `fitWithin` — largest placement under a similarity, honouring `rotate:false` and a
+    fixed `scale`.
+  - Corpus `fit.json` (22 cases). 985 tests passing.
+
+### Fixed
+- Two order-of-magnitude performance bugs found while testing F13, both the same mistake:
+  work re-derived inside a candidate loop. `searchShape` and `fitWithin` were calling
+  `pointAtLength`, which re-measures the whole path per call — 78 s → 22 ms once each path
+  was sampled once and queried through a grid. `boundingTrapezoid` recomputed supporting
+  lines inside its slope-pair loop instead of once per slope — 47 s → under 1 s.
+
 ## 0.16.0 — 2026-08-06
 
 ### Added

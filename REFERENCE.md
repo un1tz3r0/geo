@@ -488,6 +488,70 @@ contract: round-trips hold within tolerances, never exactly (see DESIGN.md).
 - `serializePath(path, {precision?}) → string` — canonical absolute output.
 - Also available under the `svg` namespace: `svg.parsePath`, `svg.serializePath`.
 
+## Bounding volumes & shape search (F13)
+
+Everything works on the **convex hull of the true curve**, not on control points: a bound
+on the control polygon is a correct bound on the wrong shape.
+
+### Support points and the hull
+
+- `supportPoint(seg, direction) → {point, t, value}` — the **exact** extreme of a segment
+  along a direction, closed form per type: the roots of `d/dt (C·u)` for a Bézier (linear
+  for a quad, quadratic for a cubic), and for an arc the two angles where the ellipse's
+  tangent is perpendicular to `u`, clamped to the swept range. `supportPointOfPath` for a
+  whole path.
+- `convexHullPoints(path, {tolerance, seedDirections, maxPoints}) → Vec2[]` (CCW) and
+  `convexHull(path, opts) → Path`. **Adaptive**: a coarse ring of support points, then each
+  hull edge is asked whether the geometry pokes outside it and the support point in that
+  edge's outward normal is inserted where it does. Terminates on a deviation bound, so a
+  tighter tolerance provably adds points.
+
+### Exact fitters
+
+- `boundingCircle(path|points, opts) → {center, radius}` — Welzl, expected linear. The
+  shuffle is **seeded**, so results are reproducible across runs and ports.
+- `boundingRect(path, {by:'area'|'perimeter'}) → {angle, width, height, area, perimeter,
+  center, corners}` — rotating calipers over the hull's own edge directions, since the
+  optimum is always flush with an edge.
+- `boundingSquare(path, opts) → {angle, size, center, corners}` — the same sweep scored on
+  `max(w,h)`; the best square's angle is generally *not* the best rectangle's.
+- `boundingBox` — the axis-aligned box (`pathBoundingBox`), re-exported so the family reads
+  as one set.
+
+### Iterative fitters (each says so)
+
+- `boundingEllipse(path, {tolerance, hullTolerance, maxIterations}) → {center, rx, ry,
+  angle, area, iterations, converged, reason}` — Khachiyan. `reason` is `'tolerance'`,
+  `'stalled'` (no further progress is representable in f64) or `'maxIterations'`. The two
+  tolerances are separate on purpose: `hullTolerance` is how tightly the hull follows the
+  curve, `tolerance` is how hard the solver tries.
+- `boundingRoundRect(path, {radius|maxRadius, rounds})` — flush-edge sweep with a
+  golden-section search on the half-height and the half-width solved exactly per candidate.
+  The centre is fixed at the extent's midpoint, a documented restriction.
+- `boundingTrapezoid(path, {orientation, maxDirections})` — the parallel direction is
+  swept; for each one the legs are exact, since a minimal trapezoid's leg is flush with a
+  hull edge. `maxDirections` (64) subsamples a finely-tessellated hull.
+- `rectPath`, `circlePath`, `ellipsePath`, `roundRectPath`, `trapezoidPath` — each volume
+  as a closed Path, with true arcs where the shape has them.
+
+### Shape search
+
+- `searchShape(target, template, opts) → {matches, truncated, work}` under **similarity +
+  optional mirror**. That restriction is what keeps the tolerances meaningful: under a
+  general affine an "angle tolerance" would mean nothing. Options: `scaleRange`, `mirror`,
+  `angleTolerance`, `maxDeviation`, `minOverlap`, `maxResults`, `maxWork`, `onProgress`.
+  `truncated` is `'maxResults' | 'maxWork' | 'cancelled' | null`.
+  Candidates come from *pairs* of corner correspondences — two fix translation, rotation
+  and scale exactly, so there is no search over transform space.
+  **Suppression is on the image, not the transform**: a square maps onto itself under four
+  rotations, so four different transforms place identical geometry and a transform-space
+  comparison would report one find as four.
+- `shapeFeatures(path, {minAngle})` — the corners used as landmarks.
+- `fitWithin(shape, container, {rotate, scale, angleSteps, gridSteps, refineRounds})` →
+  `{transform, scale, angle, center, fits} | null`. `null` means infeasible, which is only
+  reachable with a fixed `scale` — with the scale free some small enough placement always
+  fits, so the honest answer is a small number rather than a refusal.
+
 ## Shapes & glyphs (F12)
 
 Pure constructions returning Paths. `Shapes` namespace, plus `glyph`/`glyphs`/`textMetrics`

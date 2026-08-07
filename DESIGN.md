@@ -963,34 +963,63 @@ advance, inside its em box plus a stated slack, at **both extremes of every axis
 every glyph strokes into a well-formed outline, which is the end-to-end proof that the
 centerlines are real letterforms rather than plausible-looking scribbles.
 
-## Bounding volumes & shape search (Phase 17, F13) — planned
+## Bounding volumes & shape search (Phase 17, F13)
 
-New `src/core/fit.js` + `src/core/hull.js`.
+`src/core/hull.js` + `src/core/fit.js` + `src/core/search.js`.
 
-**Exact where a known algorithm exists** (per user): convex hull, minimum enclosing circle
-(Welzl), minimum-area and minimum-perimeter rotated rectangle (rotating calipers — the
-optimum is always flush with a hull edge), minimum enclosing square. Iterative to a
-documented tolerance where no exact method exists: minimum enclosing ellipse (Khachiyan),
-round-rect, trapezoid, and arbitrary shape-in-shape fitting.
+### The primitive that keeps it honest
 
-The primitive that keeps this honest on curved input is `supportPoint(seg, direction)` —
-the exact extreme point of a segment along a direction, in closed form per type. Hulling
-control points would bound the wrong shape; hulling exact extremes over a refined
-direction sweep bounds the real one.
+`supportPoint(seg, direction)` — the exact extreme of a segment along a direction, closed
+form per type. Hulling control points would bound the wrong shape (a cubic lies strictly
+inside its control polygon, and an arc has no control polygon at all), so every volume here
+is built from exact extremes over an adaptively refined direction sweep. Checked against a
+20 000-sample oracle from 24 directions on every segment type.
 
-**Shape search** finds instances of a template inside a target under **similarity plus
-optional mirror** — translation, rotation, uniform scale. That choice keeps the angle and
-length tolerances meaningful (affine would not preserve angles, so an "angle tolerance"
-would mean nothing). Candidate transforms come from *pairs* of feature correspondences
-(two matched features fix translation, rotation and scale exactly), are verified by
-sampled two-way deviation and boolean overlap fraction, and are then non-maximum
-suppressed.
+### Exact where an algorithm exists, iterative where none does — and each says which
 
-Long searches are bounded by `{maxResults, maxWork, onProgress(p) → boolean}` and report
-`truncated` saying which limit stopped them, returning partial results. The function stays
-**pure and synchronous**: no promises, no generators, nothing that fails to port to the
-other target languages. Concurrency is the caller's business, and the progress callback is
-the hook for it.
+Welzl for the circle, rotating calipers for the rectangle and square. The ellipse, round
+rect and trapezoid are iterative and report it. Three things testing the ellipse taught,
+all recorded in the code:
+
+- The convergence test has to be Khachiyan's **relative** one. An absolute criterion is
+  scale-dependent and asks for accuracy the linear rate cannot deliver.
+- The rate really is linear: at tolerances of 1e-5 and 1e-7 it returned a *bit-identical*
+  ellipse and simply spun to the cap. It now detects that stall and reports `reason`
+  rather than pretending or burning iterations.
+- `tolerance` and `hullTolerance` had to be separated. One number conflated "how good is
+  the input" with "how hard should the solver try", so asking for a better fit silently
+  re-hulled the shape.
+
+### Shape search: similarity, not affine
+
+Similarity plus optional mirror, per user. That is not timidity — it is what makes the
+tolerances mean anything: under a general affine, angles are not preserved, so an "angle
+tolerance" is meaningless and a "length tolerance" means different things in different
+directions.
+
+Candidates come from *pairs* of corner correspondences, because two matched features fix
+translation, rotation and scale **exactly** — a closed-form solve per pair rather than a
+search over transform space. Corner turn angles are similarity invariants, so they gate
+candidates before any geometry is built, which is what keeps the quadratic pair loop
+affordable.
+
+**Suppression is on the image, not the transform.** A square maps onto itself under four
+rotations, so four genuinely different `{angle, tx, ty}` triples place identical geometry;
+comparing transforms reports one find as four. Comparing where the template actually lands
+— a symmetric Hausdorff distance between the mapped sample clouds — collapses those and
+still separates two distinct placements that merely overlap.
+
+### The performance lesson, twice
+
+Both `searchShape` and `fitWithin` were first written against `pointAtLength`, which
+re-measures the whole path on every call. Inside a verification loop that made a search
+take **78 seconds**. Sampling each path once and querying a uniform grid over the target's
+points took it to **22 milliseconds**. The trapezoid repeated the mistake in a different
+shape — recomputing supporting lines inside the slope-pair loop instead of once per slope
+— and went from 47 seconds to under one.
+
+That is the same failure that cost F16 a 200× slowdown, and it is now three for three: the
+rule is that anything called inside a candidate loop must not re-derive whole-path state.
 
 ## Status
 

@@ -1,6 +1,6 @@
 {
   "name": "@geo/paths",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "2D path geometry library (reference implementation). The kernel is dependency-free; the optional @geo/paths/svg document layer needs jsdom under Node.",
   "type": "module",
   "main": "src/index.js",
